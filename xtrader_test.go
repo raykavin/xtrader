@@ -7,11 +7,11 @@ import (
 
 	"github.com/raykavin/xtrader/strategy"
 
-	"github.com/markcheno/go-talib"
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/raykavin/xtrader/exchange"
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/service"
 	"github.com/raykavin/xtrader/storage"
@@ -28,7 +28,7 @@ func (e fakeStrategy) WarmupPeriod() int {
 }
 
 func (e fakeStrategy) Indicators(df *Dataframe) []strategy.ChartIndicator {
-	df.Metadata["ema9"] = talib.Ema(df.Close, 9)
+	df.Metadata["ema9"] = indicator.EMA(df.Close, 9)
 	return nil
 }
 

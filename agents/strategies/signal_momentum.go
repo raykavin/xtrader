@@ -174,7 +174,7 @@ func (stochPullback) warmup() int {
 }
 
 func (stochPullback) indicators(df *model.Dataframe) []strategy.ChartIndicator {
-	// the ones of talib fail on fewer candles than they need, see guard
+	// the ones of talib are 0 on fewer candles than they need, see guard
 	k, d := missing(len(df.Close)), missing(len(df.Close))
 	if len(df.Close) >= 14+3+3 {
 		k, d = indicator.Stoch(df.High, df.Low, df.Close, 14, 3, indicator.TypeSMA, 3, indicator.TypeSMA)

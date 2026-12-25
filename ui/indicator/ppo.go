@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func PPO(fast, slow, signal int, colorPPO, colorPPOSignal, colorPPOHist string) ui.CustomIndicator {
@@ -52,8 +51,8 @@ func (e *ppo) Load(df *model.Dataframe) {
 		return
 	}
 
-	fastEMA := talib.Ema(df.Close, e.Fast)
-	slowEMA := talib.Ema(df.Close, e.Slow)
+	fastEMA := indicator.EMA(df.Close, e.Fast)
+	slowEMA := indicator.EMA(df.Close, e.Slow)
 	values := make(model.Series[float64], len(slowEMA))
 	for i := range slowEMA {
 		if slowEMA[i] == 0 {
@@ -63,7 +62,7 @@ func (e *ppo) Load(df *model.Dataframe) {
 	}
 
 	e.ValuesPPO = values
-	e.ValuesPPOSignal = talib.Ema(values, e.Signal)
+	e.ValuesPPOSignal = indicator.EMA(values, e.Signal)
 	hist := make(model.Series[float64], len(values))
 	for i := range values {
 		hist[i] = values[i] - e.ValuesPPOSignal[i]

@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func EMA(period int, color string) ui.CustomIndicator {
@@ -41,7 +40,7 @@ func (e *ema) Load(dataframe *model.Dataframe) {
 		return
 	}
 
-	e.Values = talib.Ema(dataframe.Close, e.Period)[e.Period:]
+	e.Values = indicator.EMA(dataframe.Close, e.Period)[e.Period:]
 	e.Time = dataframe.Time[e.Period:]
 }
 

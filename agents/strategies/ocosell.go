@@ -1,8 +1,6 @@
 package strategies
 
 import (
-	"github.com/markcheno/go-talib"
-
 	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/service"
@@ -31,9 +29,9 @@ func (e OCOSell) Indicators(df *model.Dataframe) []strategy.ChartIndicator {
 		df.Close,
 		8,
 		3,
-		talib.SMA,
+		indicator.TypeSMA,
 		3,
-		talib.SMA,
+		indicator.TypeSMA,
 	)
 
 	return []strategy.ChartIndicator{

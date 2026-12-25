@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func WillR(period int, color string) ui.CustomIndicator {
@@ -41,7 +40,7 @@ func (w *willR) Load(dataframe *model.Dataframe) {
 		return
 	}
 
-	w.Values = talib.WillR(dataframe.High, dataframe.Low, dataframe.Close, w.Period)[w.Period:]
+	w.Values = indicator.WilliamsR(dataframe.High, dataframe.Low, dataframe.Close, w.Period)[w.Period:]
 	w.Time = dataframe.Time[w.Period:]
 }
 

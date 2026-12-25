@@ -3,10 +3,9 @@ package indicator
 import (
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func OBV(color string) ui.CustomIndicator {
@@ -34,7 +33,7 @@ func (e obv) Overlay() bool {
 }
 
 func (e *obv) Load(df *model.Dataframe) {
-	e.Values = talib.Obv(df.Close, df.Volume)
+	e.Values = indicator.OBV(df.Close, df.Volume)
 	e.Time = df.Time
 }
 

@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func MACD(fast, slow, signal int, colorMACD, colorMACDSignal, colorMACDHist string) ui.CustomIndicator {
@@ -48,7 +47,7 @@ func (e macd) Overlay() bool {
 
 func (e *macd) Load(df *model.Dataframe) {
 	warmup := e.Slow + e.Signal
-	e.ValuesMACD, e.ValuesMACDSignal, e.ValuesMACDHist = talib.Macd(df.Close, e.Fast, e.Slow, e.Signal)
+	e.ValuesMACD, e.ValuesMACDSignal, e.ValuesMACDHist = indicator.MACD(df.Close, e.Fast, e.Slow, e.Signal)
 	e.Time = df.Time[warmup:]
 	e.ValuesMACD = e.ValuesMACD[warmup:]
 	e.ValuesMACDSignal = e.ValuesMACDSignal[warmup:]

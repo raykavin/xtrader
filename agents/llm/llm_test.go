@@ -243,6 +243,10 @@ func TestNew_InvalidConfig(t *testing.T) {
 		{"no history", func(c *Config) { c.History = 0 }, "the history of the indicators"},
 		{"history over the candles", func(c *Config) { c.Candles, c.History = 3, 4 }, "at most the candles"},
 		{"period", func(c *Config) { c.RSILen = 0 }, "periods must be at least 1"},
+		{"RSI period", func(c *Config) { c.RSILen = 1 }, "must be at least 2"},
+		{"ADX period", func(c *Config) { c.ADXLen = 1 }, "must be at least 2"},
+		{"MACD period", func(c *Config) { c.MACDFast = 1 }, "must be at least 2"},
+		{"BB period", func(c *Config) { c.BBLen = 1 }, "must be at least 2"},
 		{"EMAs", func(c *Config) { c.EMAFastLen = 21 }, "the fast EMA must be shorter"},
 		{"MACD", func(c *Config) { c.MACDFast = 26 }, "the fast MACD average must be shorter"},
 		{"bands", func(c *Config) { c.BBDev = 0 }, "deviation must be positive"},
@@ -314,7 +318,7 @@ func TestTrader_Indicators(t *testing.T) {
 	require.True(t, charts[0].Overlay)
 	require.Len(t, charts[0].Metrics, 6, "the EMAs, the SMA and the bands over the prices")
 
-	// the chart may hold fewer candles than the warmup, which talib can't take
+	// the chart may hold fewer candles than the warmup, on which talib is 0
 	lookback := r.trader.state.Load().lookback
 	for _, n := range []int{0, 1, lookback - 1, lookback} {
 		df := &model.Dataframe{Pair: testPair, Metadata: map[string]model.Series[float64]{},

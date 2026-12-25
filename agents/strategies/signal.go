@@ -303,7 +303,7 @@ func pane(df *model.Dataframe, group string, warmup int, metrics ...strategy.Ind
 }
 
 // guard returns the values of an indicator of the indicator package, computed by
-// compute, when df holds the candles it needs: those of talib fail on fewer, eg:
+// compute, when df holds the candles it needs: those of talib are 0 on fewer, eg:
 // when the chart draws a strategy still warming up. Missing values otherwise.
 func guard(df *model.Dataframe, candles int, compute func() []float64) []float64 {
 	if len(df.Close) < candles {

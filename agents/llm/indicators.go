@@ -207,6 +207,11 @@ func parseExtra(cfg Config, spec string) (*extra, error) {
 	if len(p) < counts[0] || len(p) > counts[1] {
 		return nil, fmt.Errorf("%s takes %d to %d parameters, not %d", kind, counts[0], counts[1], len(p))
 	}
+	if slices.Contains([]string{"rsi", "adx", "macd", "bb", "supertrend"}, kind) {
+		if n, err := p.period(0); err == nil && n < 2 {
+			return nil, fmt.Errorf("the period %q must be a whole number of 2 at least", p[0])
+		}
+	}
 	e, err := buildExtra(cfg, kind, p)
 	if err != nil {
 		return nil, err
