@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func SMA(period int, color string) ui.CustomIndicator {
@@ -41,7 +40,7 @@ func (s *sma) Load(dataframe *model.Dataframe) {
 		return
 	}
 
-	s.Values = talib.Sma(dataframe.Close, s.Period)[s.Period:]
+	s.Values = indicator.SMA(dataframe.Close, s.Period)[s.Period:]
 	s.Time = dataframe.Time[s.Period:]
 }
 

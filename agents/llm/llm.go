@@ -346,6 +346,9 @@ func (c Config) validate() error {
 			return errors.New("periods must be at least 1")
 		}
 	}
+	if min(c.RSILen, c.ADXLen, c.MACDFast, c.BBLen) < 2 {
+		return errors.New("the periods of the RSI, the ADX, the MACD and the Bollinger Bands must be at least 2")
+	}
 	for pair, size := range c.PositionSize {
 		if math.IsNaN(size) || math.IsInf(size, 0) || size <= 0 {
 			return fmt.Errorf("the position size of %s must be positive, not %g", pair, size)
@@ -707,8 +710,8 @@ func (t *Trader) Indicators(df *model.Dataframe) []strategy.ChartIndicator {
 func (t *Trader) compute(df *model.Dataframe, st *promptState) {
 	c := t.cfg
 	if len(df.Close) < st.lookback {
-		// talib fails on fewer candles than its periods: the chart may have
-		// fewer than the warmup
+		// talib writes 0 for the candles it lacks: the chart may have fewer
+		// than the warmup
 		for _, s := range t.series {
 			df.Metadata[s.key] = nans(len(df.Close))
 		}

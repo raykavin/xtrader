@@ -53,7 +53,7 @@ func (s *promptState) pends(kind string) bool {
 }
 
 // sizing returns the candles the indicators of cfg need, the groups and the
-// extras, and the warmup: the candles talib needs not to fail, the recursive
+// extras, and the warmup: the candles talib needs for a value, the recursive
 // series (EMA, RSI, ATR, ADX, MACD) their seed washed out enough, the window
 // of the model and the structure.
 func sizing(cfg Config, extras []*extra) (lookback, need int) {

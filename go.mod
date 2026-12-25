@@ -9,7 +9,6 @@ require (
 	github.com/aybabtme/uniplot v0.0.0-20151203143629-039c559e5e7e
 	github.com/go-chi/chi/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.9.2
-	github.com/markcheno/go-talib v0.0.0-20190307022042-cd53a9264d70
 	github.com/olekukonko/tablewriter v1.1.4
 	github.com/raykavin/gobox v0.9.0
 	github.com/samber/lo v1.53.0
@@ -29,6 +28,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/gorm v1.31.1
+	ta-lib.github.io/go v0.8.4
 )
 
 require (
