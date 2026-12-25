@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func BollingerBands(period int, stdDeviation float64, upDnBandColor, midBandColor string) ui.CustomIndicator {
@@ -47,7 +46,7 @@ func (bb *bollingerBands) Load(dataframe *model.Dataframe) {
 		return
 	}
 
-	upper, mid, lower := talib.BBands(dataframe.Close, bb.Period, bb.StdDeviation, bb.StdDeviation, talib.EMA)
+	upper, mid, lower := indicator.BB(dataframe.Close, bb.Period, bb.StdDeviation, indicator.TypeEMA)
 	bb.UpperBand, bb.MiddleBand, bb.LowerBand = upper[bb.Period:], mid[bb.Period:], lower[bb.Period:]
 
 	bb.Time = dataframe.Time[bb.Period:]

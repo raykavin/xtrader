@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func CCI(period int, color string) ui.CustomIndicator {
@@ -37,7 +36,7 @@ func (c cci) Overlay() bool {
 }
 
 func (c *cci) Load(dataframe *model.Dataframe) {
-	c.Values = talib.Cci(dataframe.High, dataframe.Low, dataframe.Close, c.Period)[c.Period:]
+	c.Values = indicator.CCI(dataframe.High, dataframe.Low, dataframe.Close, c.Period)[c.Period:]
 	c.Time = dataframe.Time[c.Period:]
 }
 

@@ -48,6 +48,11 @@ func TestParseExtras(t *testing.T) {
 		"macd 26 12 9":                   "the fast average must be shorter",
 		"psar 0.3 0.2":                   "is above the max",
 		"bb 20 -2":                       "must be a positive number",
+		"bb 1 2":                         "whole number of 2 at least",
+		"adx 1":                          "whole number of 2 at least",
+		"rsi 1":                          "whole number of 2 at least",
+		"macd 1 26 9":                    "whole number of 2 at least",
+		"supertrend 1 3":                 "whole number of 2 at least",
 		"vwap 25:00":                     "must be HH:MM",
 		"vwap 00:00 Mars/Olympus":        "the time zone",
 		"range 09:45 09:30 12:00 UTC":    "the range starts before it ends",
@@ -105,7 +110,7 @@ func TestTrader_ExtraIndicators(t *testing.T) {
 	require.Equal(t, []string{"Stochastic 14 3 3", "ROC 10", "ATR 14, SMA 50"}, panes)
 
 	// fewer candles than the indicators need, eg: the chart of a bot starting:
-	// missing values rather than a failure of talib
+	// missing values rather than the zeros of talib
 	short := &model.Dataframe{Pair: testPair, Metadata: map[string]model.Series[float64]{},
 		Time: r.df.Time[:5], Open: r.df.Open[:5], High: r.df.High[:5], Low: r.df.Low[:5], Close: r.df.Close[:5],
 		Volume: r.df.Volume[:5]}

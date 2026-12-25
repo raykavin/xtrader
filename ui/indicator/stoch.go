@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/raykavin/xtrader/indicator"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/ui"
-
-	"github.com/markcheno/go-talib"
 )
 
 func Stoch(fastK, slowK, slowD int, colorK, colorD string) ui.CustomIndicator {
@@ -44,8 +43,8 @@ func (e stoch) Overlay() bool {
 }
 
 func (e *stoch) Load(dataframe *model.Dataframe) {
-	e.ValuesK, e.ValuesD = talib.Stoch(
-		dataframe.High, dataframe.Low, dataframe.Close, e.FastK, e.SlowK, talib.SMA, e.SlowD, talib.SMA,
+	e.ValuesK, e.ValuesD = indicator.Stoch(
+		dataframe.High, dataframe.Low, dataframe.Close, e.FastK, e.SlowK, indicator.TypeSMA, e.SlowD, indicator.TypeSMA,
 	)
 	e.Time = dataframe.Time
 }
