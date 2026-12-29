@@ -32,6 +32,7 @@ import { useCan } from "./AccessContext";
 import { AgentForm } from "./AgentForm";
 import { AgentResultsDialog } from "./AgentResultsDialog";
 import { AgentsParamDialog } from "./AgentsParamDialog";
+import { AgentsVenueDialog } from "./AgentsVenueDialog";
 import { ConfirmButton } from "./ConfirmButton";
 import { DailyLimitDialog } from "./DailyLimitDialog";
 import { Icon } from "./Icon";
@@ -78,6 +79,7 @@ export function AgentsSettings({ intro, agents, prompts, onChange, onReload }: P
   const id = useId();
   const [editing, setEditing] = useState<Editing>(null);
   const [parametrizing, setParametrizing] = useState(false);
+  const [switching, setSwitching] = useState(false); // the bulk switch of the bridge
   // the kind of the group shown: the first group until another is chosen
   const [kind, setKind] = useState<string | null>(null);
   // the search typed: the agents of every group matching it, in place of the group
@@ -127,6 +129,12 @@ export function AgentsSettings({ intro, agents, prompts, onChange, onReload }: P
         <button type="button" className="btn" onClick={() => setParametrizing(true)}>
           <Icon name="settings" />
           Parametrizador global
+        </button>
+      )}
+      {manageAgents && agents.length > 0 && (
+        <button type="button" className="btn" onClick={() => setSwitching(true)}>
+          <Icon name="key" />
+          Trocar ponte em lote
         </button>
       )}
       {create}
@@ -206,6 +214,13 @@ export function AgentsSettings({ intro, agents, prompts, onChange, onReload }: P
           agents={agents}
           onApplied={onReload}
           onClose={() => setParametrizing(false)}
+        />
+      )}
+      {switching && (
+        <AgentsVenueDialog
+          agents={agents}
+          onApplied={onReload}
+          onClose={() => setSwitching(false)}
         />
       )}
     </div>

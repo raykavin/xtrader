@@ -71,6 +71,7 @@ func (s *settings) routes(r chi.Router) {
 	r.With(need(ui.PermAgentsView, ui.PermLimitsView)).Get("/settings/agents", s.handleAgents) // the windows of the trading hours
 	r.With(agents).Post("/settings/agents", s.handleCreateAgent)
 	r.With(agents).Post("/settings/agents/params", s.handleAgentsParam)
+	r.With(agents).Post("/settings/agents/venue", s.handleAgentsVenue)
 	r.With(agents).Patch("/settings/agents/{name}", s.handleAgent)
 	r.With(agents).Delete("/settings/agents/{name}", s.handleDeleteAgent)
 	r.With(agents).Post("/settings/agents/{name}/restart", s.handleRestart)

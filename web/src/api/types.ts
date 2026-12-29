@@ -1494,6 +1494,79 @@ export interface AgentsParamResponse {
   results: AgentsParamResult[];
 }
 /**
+ * MaxAgentsVenue is the most agents a bulk switch of their bridge takes at
+ * once.
+ */
+export const MaxAgentsVenue = 200;
+/**
+ * AgentsVenueRequest is the body of POST /api/settings/agents/venue, the bulk
+ * switch of the bridge (Ponte) and the account of agents, each one as its own
+ * form would switch it: Agents by name, ExchangeMT5 or ExchangeExness with the
+ * account of that bridge of AccountID, RealAllowed the agents' half of the
+ * double authorization of a real account of Exness (never set by itself), Mode
+ * "paper" to put them in paper too ("" keeps it). StopEnabled disables the
+ * agents enabled first and waits for them to stop, EnableAfter enables them
+ * again afterwards (moved or not); without StopEnabled a running agent is
+ * refused. Preview checks everything and changes nothing. Reason is recorded.
+ */
+export interface AgentsVenueRequest {
+  agents: string[];
+  exchange: string;
+  account_id: number /* int64 */;
+  real_allowed?: boolean;
+  mode?: string;
+  stop_enabled?: boolean;
+  enable_after?: boolean;
+  preview?: boolean;
+  reason?: string;
+}
+/**
+ * The outcomes of a bulk switch of the bridge on an agent, see
+ * AgentsVenueResult.
+ */
+export const VenueMoved = "moved"; // switched to the account
+/**
+ * The outcomes of a bulk switch of the bridge on an agent, see
+ * AgentsVenueResult.
+ */
+export const VenueWouldMove = "would_move"; // a preview: switched once applied
+/**
+ * The outcomes of a bulk switch of the bridge on an agent, see
+ * AgentsVenueResult.
+ */
+export const VenueUnchanged = "unchanged"; // on the account already
+/**
+ * The outcomes of a bulk switch of the bridge on an agent, see
+ * AgentsVenueResult.
+ */
+export const VenueRefused = "refused"; // not switched, Detail why: running, holding something, its assets, a conflict
+/**
+ * AgentsVenueResult is what a bulk switch of the bridge did (or would do) on
+ * an agent: its outcome and why (Detail), where it traded (From), whether it
+ * was stopped for it (Stopped) and enabled again (Enabled), and what failed
+ * when enabling it again (EnableDetail).
+ */
+export interface AgentsVenueResult {
+  agent: string;
+  status: string;
+  detail?: string;
+  from: string;
+  stopped?: boolean;
+  enabled?: boolean;
+  enable_detail?: string;
+}
+/**
+ * AgentsVenueResponse answers POST /api/settings/agents/venue: the account of
+ * destination by name, and what was done on each agent asked, in their order.
+ */
+export interface AgentsVenueResponse {
+  exchange: string;
+  account: string;
+  preview: boolean;
+  moved: number /* int */;
+  results: AgentsVenueResult[];
+}
+/**
  * OpenPositionsResponse is the payload of GET /api/positions/open: the open
  * profit of the agents, the profit and the swap of the positions they hold
  * open now on their MT5 accounts, as the terminals report them (the closed

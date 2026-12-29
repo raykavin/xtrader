@@ -38,6 +38,7 @@ var routePermissions = map[string][]string{
 	"GET /api/settings/agents":                        {ui.PermAgentsView, ui.PermLimitsView},
 	"POST /api/settings/agents":                       {ui.PermAgentsManage},
 	"POST /api/settings/agents/params":                {ui.PermAgentsManage},
+	"POST /api/settings/agents/venue":                 {ui.PermAgentsManage},
 	"PATCH /api/settings/agents/{name}":               {ui.PermAgentsManage},
 	"DELETE /api/settings/agents/{name}":              {ui.PermAgentsManage},
 	"POST /api/settings/agents/{name}/restart":        {ui.PermAgentsManage},

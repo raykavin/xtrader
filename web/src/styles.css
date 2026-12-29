@@ -7473,6 +7473,41 @@ h3.md-heading {
   border-top: 0;
 }
 
+/* the bulk switch of the bridge: the agents picked in a list of their own */
+.venue-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: var(--sp-3) 0;
+  padding: 0;
+  border: 0;
+}
+
+.venue-agents-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.venue-agents-tools .input {
+  flex: 1 1 240px;
+}
+
+.venue-agents-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  list-style: none;
+}
+
+
 /* the tab Contas de negociação: a group of accounts by bridge, MT5 then the Exness API */
 .accounts-group {
   display: flex;
@@ -7871,6 +7906,11 @@ h3.md-heading {
   gap: 8px;
   font-size: var(--fs-sm);
   cursor: pointer;
+}
+
+.venue-agents-list .hours-check {
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
 
 .hours-check input {

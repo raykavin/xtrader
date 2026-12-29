@@ -958,11 +958,24 @@ func (s *settings) handleMT5AccountEvents(w http.ResponseWriter, r *http.Request
 // they can't be read), never switched under it; "" when it can.
 func (m *mt5Accounts) unlinkable(ctx context.Context, a store.Agent) string {
 	if m.isRunning(a.Name) {
-		if a.Venue() == agentapi.ExchangeExness {
-			return "Pare o agente antes de trocar a ponte ou a conta Exness dele."
-		}
-		return "Pare o agente antes de trocar a conta MT5 dele."
+		return runningRefusal(a)
 	}
+	return m.exposed(ctx, a)
+}
+
+// runningRefusal tells why the account of the agent a, running, can't change.
+func runningRefusal(a store.Agent) string {
+	if a.Venue() == agentapi.ExchangeExness {
+		return "Pare o agente antes de trocar a ponte ou a conta Exness dele."
+	}
+	return "Pare o agente antes de trocar a conta MT5 dele."
+}
+
+// exposed returns why the agent a can't leave its current venue for what it
+// holds there: its positions and pending orders, read now on the bridge of its
+// account of MT5 or of its account of Exness, never taken as flat when they
+// can't be read; "" when it holds nothing.
+func (m *mt5Accounts) exposed(ctx context.Context, a store.Agent) string {
 	if a.Venue() == agentapi.ExchangeMT5 && (a.Account == nil || a.Account.BridgeURL == "") {
 		return ""
 	}
