@@ -7,6 +7,7 @@ toolchain go1.25.14
 require (
 	github.com/StudioSol/set v1.1.0
 	github.com/aybabtme/uniplot v0.0.0-20151203143629-039c559e5e7e
+	github.com/coder/websocket v1.8.15
 	github.com/go-chi/chi/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/olekukonko/tablewriter v1.1.4
