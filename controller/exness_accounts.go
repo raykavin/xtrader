@@ -341,7 +341,17 @@ func (s *settings) openMarkers(ctx context.Context, a store.Agent) ([]string, er
 // (or they can't be read), or has a request of unknown outcome there; ""
 // when it can. Never switched under it: the caller fenced it.
 func (s *settings) switchable(ctx context.Context, a store.Agent) string {
-	if why := s.mt5.unlinkable(ctx, a); why != "" {
+	if s.mt5.isRunning(a.Name) {
+		return runningRefusal(a)
+	}
+	return s.settled(ctx, a)
+}
+
+// settled returns why the agent a, stopped, can't leave its current venue:
+// positions or pending orders there (or they can't be read), or a request of
+// unknown outcome; "" when it can.
+func (s *settings) settled(ctx context.Context, a store.Agent) string {
+	if why := s.mt5.exposed(ctx, a); why != "" {
 		return why
 	}
 	markers, err := s.openMarkers(ctx, a)
@@ -397,22 +407,58 @@ func fixedLots(params store.Params, pairs []string) map[string]decimal.Decimal {
 // its contract and volumes told, and its fixed lot, if any, within the least
 // and the most volume of the instrument and a multiple of its step.
 func checkExnessAgent(ctx context.Context, st *store.Store, account store.ExnessAccount, params store.Params) error {
-	key, err := st.ExnessPrivateKey(account)
+	checker, err := newExnessChecker(st, account)
 	if err != nil {
 		return err
+	}
+	return checker.check(ctx, params)
+}
+
+// exnessChecker checks the agents of one account of Exness, its client built
+// once and the conditions of each instrument read once (see checkExnessAgent).
+type exnessChecker struct {
+	account    store.ExnessAccount
+	client     *exness.Client
+	conditions map[string]exness.Conditions
+}
+
+func newExnessChecker(st *store.Store, account store.ExnessAccount) (*exnessChecker, error) {
+	key, err := st.ExnessPrivateKey(account)
+	if err != nil {
+		return nil, err
 	}
 	signer, err := exness.NewSigner(account.APIKey, key)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	client, err := newExnessClient(account, signer)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return &exnessChecker{account: account, client: client, conditions: map[string]exness.Conditions{}}, nil
+}
+
+// conditionsOf returns the conditions of the instrument pair, read once.
+func (c *exnessChecker) conditionsOf(ctx context.Context, pair string) (exness.Conditions, error) {
+	if conditions, ok := c.conditions[pair]; ok {
+		return conditions, nil
+	}
+	conditions, err := c.client.Conditions(ctx, pair)
+	if err != nil {
+		return exness.Conditions{}, err
+	}
+	c.conditions[pair] = conditions
+	return conditions, nil
+}
+
+// check checks what the agent of params trades on the account, see
+// checkExnessAgent.
+func (c *exnessChecker) check(ctx context.Context, params store.Params) error {
+	account := c.account
 	pairs := agentPairs(params)
 	lots := fixedLots(params, pairs)
 	for _, pair := range pairs {
-		conditions, err := client.Conditions(ctx, pair)
+		conditions, err := c.conditionsOf(ctx, pair)
 		if err != nil {
 			return fmt.Errorf("o ativo %s não pôde ser conferido na conta %s: %w", pair, account.Name, err)
 		}

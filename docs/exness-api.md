@@ -97,7 +97,9 @@ A change of bridge or account is accepted only when **all** of these hold, check
 - it has no open position, no pending order and no operation of unknown outcome on its current account; an account that cannot be read blocks the switch;
 - its assets exist and are tradable on the destination account, and its fixed lot (`lot`), if any, is within the least and the most volume there and a multiple of the volume step (read with that account's key). The same check runs when an agent is created on an Exness account.
 
-The switch never closes, moves, restarts or authorizes anything, and the history stays with the original account. Back on MT5, the agent keeps its previous magic number and comment.
+The switch never closes, moves, restarts or authorizes anything, and the history stays with the original account.
+
+**Many agents at once:** **Configurações › Agentes › Trocar ponte em lote** (Switch bridge in bulk). Pick the agents (the search, then "Marcar os mostrados" for all of it), the bridge and the account of destination; optionally **Colocar em paper**, **Desligar antes os agentes ligados** (they are disabled and awaited) and **Religar depois** (enabled again at the end). **Conferir** shows what would happen to each agent without changing anything; **Trocar** then switches each one with the checks above, the refused ones listed with why. On the Exness API, only one live agent per asset of an account is taken: the others of the batch are refused, or put them in paper. Back on MT5, the agent keeps its previous magic number and comment.
 
 ## Demo validation guide
 

@@ -97,7 +97,9 @@ A troca de ponte ou de conta só é aceita quando **tudo** isto vale, conferido 
 - ele não tem posição aberta, ordem pendente nem operação de resultado incerto na conta atual; uma conta que não pode ser lida bloqueia a troca;
 - os ativos dele existem e estão negociáveis na conta de destino, e o lote fixo dele (`lot`), se houver, fica entre o volume mínimo e o máximo de lá e é múltiplo do passo de volume (lidos com a chave dessa conta). A mesma conferência vale ao criar um agente numa conta Exness.
 
-A troca nunca fecha, move, reinicia nem autoriza nada, e o histórico fica na conta de origem. De volta ao MT5, o agente mantém o magic e o comentário que tinha.
+A troca nunca fecha, move, reinicia nem autoriza nada, e o histórico fica na conta de origem.
+
+**Vários agentes de uma vez:** **Configurações › Agentes › Trocar ponte em lote**. Escolha os agentes (pela busca, e "Marcar os mostrados" para todos dela), a ponte e a conta de destino; opcionalmente **Colocar em paper**, **Desligar antes os agentes ligados** (são desligados e o painel espera que parem) e **Religar depois** (religados no fim). **Conferir** mostra o que aconteceria com cada agente sem mudar nada; **Trocar** troca cada um com as conferências acima, os recusados listados com o motivo. Na Exness API só um agente live por ativo de uma conta é aceito: os demais do lote são recusados, ou coloque-os em paper. De volta ao MT5, o agente mantém o magic e o comentário que tinha.
 
 ## Guia de validação em demo
 

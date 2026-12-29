@@ -17,6 +17,8 @@ import type {
   AgentsParamRequest,
   AgentsParamResponse,
   AgentsResponse,
+  AgentsVenueRequest,
+  AgentsVenueResponse,
   AssetAgentsRequest,
   AssetAgentsResponse,
   BacktestBatchInfo,
@@ -533,6 +535,14 @@ export function restartAgent(name: string): Promise<AgentSettings> {
  */
 export function setAgentsParam(request: AgentsParamRequest): Promise<AgentsParamResponse> {
   return postJSON<AgentsParamResponse>("/settings/agents/params", request);
+}
+
+/**
+ * Switches the bridge (Ponte) and the account of agents in bulk, each one as
+ * its form would, the ones refused told; a preview checks and changes nothing.
+ */
+export function setAgentsVenue(request: AgentsVenueRequest): Promise<AgentsVenueResponse> {
+  return postJSON<AgentsVenueResponse>("/settings/agents/venue", request);
 }
 
 /** The accounting periods of an agent, the current one first: none before its first reset. */
