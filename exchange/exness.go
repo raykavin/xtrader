@@ -485,6 +485,21 @@ func (e *Exness) LastQuote(_ context.Context, pair string) (float64, error) {
 	return value, nil
 }
 
+// LastTick returns the bid and the ask of the last fresh tick of pair, as
+// sent by the API, and its time: a stale or missing quote is an error
+// (ErrExnessStale), never an old price taken as current. An optional
+// contract: no strategy needs it, a reader of ticks may assert it.
+func (e *Exness) LastTick(pair string) (bid, ask float64, at time.Time, err error) {
+	if _, err := e.symbol(pair); err != nil {
+		return 0, 0, time.Time{}, err
+	}
+	tick, fresh := e.quote(pair)
+	if !fresh {
+		return 0, 0, time.Time{}, fmt.Errorf("%w: no fresh quote of %s", ErrExnessStale, pair)
+	}
+	return tick.Bid, tick.Ask, tick.Time, nil
+}
+
 // errDataOnly refuses a trading call of a venue of data only.
 func (e *Exness) errDataOnly(call string) error {
 	return fmt.Errorf("%w: exness: %s on a venue of data only (paper or read-only)", ErrNotSupported, call)
