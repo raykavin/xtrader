@@ -1,5 +1,6 @@
 import type { AgentStatus, ControlsResponse } from "../api/types";
 import { agentLabel } from "../lib/agents";
+import { connectionLabel, exchangeLabel, venueSummary } from "../lib/exnessAccounts";
 import { supervisionBadges } from "../lib/supervisor";
 import { timeframeLabel } from "../lib/timeframes";
 import { BotControl } from "./BotControl";
@@ -51,6 +52,8 @@ export function AgentBar({
   const offline =
     current !== undefined && !current.online && current.supervision?.stop_state !== "stopped";
   const entriesBadges = badges.filter((badge) => badge.scope === "entries");
+  const venue = current?.venue;
+  const connection = connectionLabel(venue);
   return (
     <section className="context-bar" aria-label="Agente e estado">
       <div className="context-pick">
@@ -136,6 +139,37 @@ export function AgentBar({
                   {badge.text}
                 </span>
               ))}
+            </dd>
+          </div>
+        )}
+        {venue && (
+          <div className="status-item">
+            <dt className="status-label">Ponte</dt>
+            <dd className="status-value" title={venueSummary(venue)}>
+              <span className="tag tag-venue">
+                {exchangeLabel(venue.exchange)}
+                {venue.account ? ` · ${venue.account}` : ""}
+              </span>
+              <span className="tag">
+                {venue.mode}
+                {venue.environment === "real"
+                  ? " · conta real"
+                  : venue.environment === "demo"
+                    ? " · demo"
+                    : ""}
+              </span>
+              <span
+                className={toneClass(
+                  connection.tone === "on" ? "on" : connection.tone === "error" ? "error" : "off",
+                )}
+                title={connection.text}
+              >
+                {connection.tone === "on"
+                  ? "Conexão ok"
+                  : connection.tone === "error"
+                    ? "Falha na conexão"
+                    : "Não testada"}
+              </span>
             </dd>
           </div>
         )}

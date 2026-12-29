@@ -294,6 +294,10 @@ func (a Agent) trades() bool {
 // settings: its bridge, its magic number and its pairs, see
 // agentapi.NewMT5Book.
 func (a Agent) MT5Book() agentapi.MT5Book {
+	if book, ok := a.ExnessBook(); ok { // the bridge of its account of Exness in the controller
+		return agentapi.MT5Book{Bridge: agentapi.ExnessBridgeURL(book.AccountID), Magic: agentapi.ExnessMagic(a.ID),
+			Comment: "exness", Pairs: book.Pairs}
+	}
 	var account *agentapi.Account
 	if acc := a.Account; acc != nil {
 		account = &agentapi.Account{BridgeURL: acc.BridgeURL, Magic: acc.Magic, Comment: acc.Comment}

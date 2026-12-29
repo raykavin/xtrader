@@ -367,8 +367,11 @@ func (s *Store) SetExnessAccountCheck(ctx context.Context, id int64, kind, curre
 	change MT5Change) error {
 	now := time.Now()
 	updates := map[string]any{"checked_at": now, "check_error": failure}
-	if failure == "" {
-		updates["kind"], updates["currency"] = kind, currency
+	if kind != "" { // read from the account, even when a later step failed (eg: a real one not allowed)
+		updates["kind"] = kind
+	}
+	if currency != "" {
+		updates["currency"] = currency
 	}
 	return s.Transaction(ctx, func(ctx context.Context) error {
 		if err := s.conn(ctx).Model(&ExnessAccount{}).Where("id = ?", id).Updates(updates).Error; err != nil {
@@ -439,6 +442,15 @@ func (s *Store) SetAgentExnessAccount(ctx context.Context, agentID int64, accoun
 		}
 		if len(current) > 0 && current[0].AccountID == *accountID && current[0].RealAllowed == realAllowed {
 			return nil
+		}
+		var agent Agent // as it trades on the account: no other agent live on its pairs there
+		if err := s.conn(ctx).Preload("Account").Preload("LLM").Take(&agent, agentID).Error; err != nil {
+			return notFound(err, "o agente")
+		}
+		agent.MT5Link, agent.ExnessLink = nil, &AgentExnessAccount{AgentID: agentID, AccountID: account.ID,
+			Account: &account}
+		if err := s.checkBookFree(ctx, agentID, agent); err != nil {
+			return err
 		}
 		// the agent leaves MT5: its link there removed, recorded
 		var mt5 []AgentMT5Account

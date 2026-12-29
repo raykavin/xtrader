@@ -53,10 +53,15 @@ type openPositions struct {
 	last    *ui.OpenPositionsResponse
 	at      time.Time
 	reading chan struct{} // closed when the read in progress ends, nil without one
+	// transport serves the bridges, the ones of the accounts of Exness in the
+	// process (see exnessBridge), to every reader and writer of the bridges
+	transport http.RoundTripper
 }
 
 func newOpenPositions(s *store.Store, manager *Manager) *openPositions {
-	return &openPositions{store: s, manager: manager, client: &http.Client{Timeout: bridgeTimeout}}
+	transport := newBridgeTransport(newExnessBridge(s))
+	return &openPositions{store: s, manager: manager, transport: transport,
+		client: &http.Client{Timeout: bridgeTimeout, Transport: transport}}
 }
 
 // handle answers the open positions of the agents, see ui.OpenPositionsResponse.

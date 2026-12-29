@@ -640,6 +640,8 @@ func (e *Exness) pendingLeft(order *exnessOwnedOrder) {
 		log.Errorf("exness: the journal: the order %s: %v", order.OrderID, err)
 	}
 	b.mu.Unlock()
+	now := e.now().UTC()
+	e.reportMarker("order:"+order.OrderID, order.Pair, "", order.Key, order.Placed, &now)
 }
 
 // armLegsLocked points the legs of an entry at the position it opened.
@@ -862,7 +864,8 @@ func (e *Exness) forget(key string) {
 	b.mu.Unlock()
 }
 
-// settle records the state of an intent.
+// settle records the state of an intent; an intent of unknown outcome
+// settled closes its marker at the controller (see unknown).
 func (e *Exness) settle(key, state, operationID, failure string) {
 	b := e.book
 	b.mu.Lock()
@@ -871,6 +874,7 @@ func (e *Exness) settle(key, state, operationID, failure string) {
 		b.mu.Unlock()
 		return
 	}
+	previous := intent.State
 	intent.State, intent.Updated = state, e.now().UTC()
 	if operationID != "" {
 		intent.OperationID = operationID
@@ -888,6 +892,24 @@ func (e *Exness) settle(key, state, operationID, failure string) {
 	if err := b.journal.putIntent(copied); err != nil {
 		log.Errorf("exness: the journal: the intent %s: %v", key, err)
 	}
+	if previous == intentUnknown && (state == intentConfirmed || state == intentRejected) {
+		now := e.now().UTC()
+		e.reportMarker("intent:"+key, copied.Pair, copied.Side, key, copied.Created, &now)
+	}
+}
+
+// reportMarker tells the controller of a pending order (order:<id>) or an
+// intent of unknown outcome (intent:<key>) of the agent, closed when it ends:
+// what blocks a switch of its account while the controller can't see it.
+func (e *Exness) reportMarker(id, pair, side, key string, opened time.Time, closed *time.Time) {
+	if e.onOwnership == nil {
+		return
+	}
+	if side == "" {
+		side = exness.SideBuy
+	}
+	e.onOwnership(ExnessOwnership{AccountID: e.client.AccountID(), PositionID: id, Pair: pair, Side: side, Key: key,
+		Opened: opened, Closed: closed})
 }
 
 // unknown records an intent of unknown outcome: its pair unsettled.
@@ -897,6 +919,8 @@ func (e *Exness) unknown(intent exnessIntent, cause error) {
 	b.mu.Lock()
 	b.unsettled[intent.Pair] = intent.Key
 	b.mu.Unlock()
+	// told to the controller: no switch of the account of the agent while it's unknown
+	e.reportMarker("intent:"+intent.Key, intent.Pair, intent.Side, intent.Key, intent.Created, nil)
 	log.Errorf("exness: %s %s (%s): outcome unknown, the pair settles it first: %v", intent.Kind, intent.Pair,
 		intent.Key, cause)
 }
@@ -1492,6 +1516,7 @@ func (e *Exness) placePending(kind string, side model.SideType, pair string, siz
 	if err := b.journal.putOrder(*owned); err != nil {
 		log.Errorf("exness: the journal: the order %s: %v", orderID, err)
 	}
+	e.reportMarker("order:"+orderID, pair, request.Side, key, now, nil)
 	priced, _ := strconv.ParseFloat(request.Price, 64)
 	order := model.Order{ExchangeID: entry, Pair: pair, Side: side, Type: model.OrderTypeLimit,
 		Status: model.OrderStatusTypeNew, Price: priced, Quantity: lots.Mul(symbol.contract).InexactFloat64(),

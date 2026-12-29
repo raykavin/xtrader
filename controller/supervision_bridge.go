@@ -51,8 +51,10 @@ type bridgeTrader struct {
 	client *http.Client
 }
 
-func newBridgeTrader() *bridgeTrader {
-	return &bridgeTrader{client: &http.Client{Timeout: bridgeTradeTimeout + 5*time.Second}}
+// newBridgeTrader returns the writer of the bridges over transport (nil for
+// the default one, the bridges of MT5 only).
+func newBridgeTrader(transport http.RoundTripper) *bridgeTrader {
+	return &bridgeTrader{client: &http.Client{Timeout: bridgeTradeTimeout + 5*time.Second, Transport: transport}}
 }
 
 // bridgeAgent is the agent whose positions and orders the supervisor operates
@@ -68,6 +70,10 @@ type bridgeAgent struct {
 // bridge.
 func bridgeAgentOf(a store.Agent) bridgeAgent {
 	book := a.MT5Book()
+	if account := a.ExnessAccountOf(); account != nil { // the double authorization: the agent's and the account's
+		return bridgeAgent{magic: book.Magic, comment: book.Comment,
+			realAllowed: a.ExnessLink.RealAllowed && account.AllowReal}
+	}
 	return bridgeAgent{magic: book.Magic, comment: book.Comment, realAllowed: a.Account != nil &&
 		a.Account.RealAllowed}
 }

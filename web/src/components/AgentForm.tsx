@@ -1,6 +1,14 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { createAgent, fetchMT5Accounts, updateAgentSettings } from "../api/client";
-import type { AgentSettings, MT5AccountInfo, PromptInfo } from "../api/types";
+import {
+  createAgent,
+  fetchExnessAccounts,
+  fetchMT5Accounts,
+  updateAgentSettings,
+} from "../api/client";
+import type { AgentSettings, ExnessAccountInfo, MT5AccountInfo, PromptInfo } from "../api/types";
+import { ExchangeExness } from "../api/types";
+import { exchangeLabel, exchanges } from "../lib/exnessAccounts";
+import { kindLabel } from "../lib/mt5Accounts";
 import {
   type AgentFormField,
   type AgentFormValues,
@@ -16,6 +24,7 @@ import {
   reanalysisHint,
   reasoningEfforts,
   tradePanelHint,
+  withExchange,
 } from "../lib/settings";
 import { DialogHeader } from "./Dialog";
 import { Icon } from "./Icon";
@@ -44,9 +53,15 @@ const kindOptions: SelectOption[] = agentKinds.map((kind) => ({
 }));
 
 const modeOptions: SelectOption[] = [
-  { value: "live", label: "live", hint: "na conta MT5" },
+  { value: "live", label: "live", hint: "na conta da ponte" },
   { value: "paper", label: "paper", hint: "carteira simulada" },
 ];
+
+const exchangeOptions: SelectOption[] = exchanges.map((exchange) => ({
+  value: exchange,
+  label: exchangeLabel(exchange),
+  hint: exchange === ExchangeExness ? "direto pela API" : "pela bridge do terminal",
+}));
 
 const providerLabels: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic" };
 
@@ -85,14 +100,20 @@ export function AgentForm({ agent, prompts, onSaved, onClose }: Props) {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // the accounts of MT5 an agent may trade, see Configurações > Contas MT5
+  // the accounts an agent may trade, of each bridge, see Configurações > Contas de negociação
   const [mt5Accounts, setMT5Accounts] = useState<MT5AccountInfo[]>([]);
+  const [exnessAccounts, setExnessAccounts] = useState<ExnessAccountInfo[]>([]);
   useEffect(() => {
     const controller = new AbortController();
     fetchMT5Accounts(controller.signal)
       .then((response) => setMT5Accounts(response.accounts))
       .catch(() => {
         // without them, the agent keeps the bridge of its own settings
+      });
+    fetchExnessAccounts(controller.signal)
+      .then((response) => setExnessAccounts(response.accounts))
+      .catch(() => {
+        // without them, no account of Exness offered
       });
     return () => controller.abort();
   }, []);
@@ -111,6 +132,13 @@ export function AgentForm({ agent, prompts, onSaved, onClose }: Props) {
   const invalid = Object.keys(errors).length > 0;
   const llm = values.kind === "llm";
   const paper = values.mode === "paper";
+  const onExness = values.exchange === ExchangeExness;
+  const exnessAccount = exnessAccounts.find((a) => String(a.id) === values.exnessAccountID);
+  const venueMoved =
+    !creating &&
+    (values.exchange !== initial.exchange ||
+      values.mt5AccountID !== initial.mt5AccountID ||
+      values.exnessAccountID !== initial.exnessAccountID);
 
   const set = <K extends keyof AgentFormValues>(field: K, value: AgentFormValues[K]) =>
     setValues((v) => ({ ...v, [field]: value }));
@@ -347,32 +375,79 @@ export function AgentForm({ agent, prompts, onSaved, onClose }: Props) {
                 <p className="field-hint">O agente inicia assim que for criado.</p>
               ) : (
                 <Alert tone="warn">
-                  Em live, o agente inicia assim que for criado e já opera a conta MT5.
+                  Em live, o agente inicia assim que for criado e já opera a conta da ponte
+                  escolhida.
                 </Alert>
               ))}
           </Section>
 
           <Section
-            title="Conta MT5"
+            title="Ponte e conta"
             disabled={busy}
-            hint="Agentes da mesma conta precisam de comentários (ou magics) diferentes: cada um só opera as posições do próprio magic. Dois agentes ligados em live na mesma bridge, com o mesmo magic e um ativo em comum, são recusados."
+            hint={
+              onExness
+                ? "Na Exness API as posições não trazem magic: o XTrader registra as de cada agente e só opera as dele. Dois agentes ligados em live no mesmo ativo da mesma conta são recusados."
+                : "Agentes da mesma conta precisam de comentários (ou magics) diferentes: cada um só opera as posições do próprio magic. Dois agentes ligados em live na mesma bridge, com o mesmo magic e um ativo em comum, são recusados."
+            }
           >
+            {venueMoved && (
+              <Alert tone="warn">
+                Trocar a ponte ou a conta exige o agente parado e sem posições, ordens pendentes ou
+                operações de resultado incerto na conta atual. Nada é fechado nem transferido: o
+                histórico fica na conta de origem.
+              </Alert>
+            )}
             <div className="form-grid">
               <SelectField
-                label="Conta MT5"
-                value={values.mt5AccountID}
-                options={[
-                  { value: "", label: "Nenhuma: bridge informada no agente" },
-                  ...mt5Accounts.map((account) => ({
-                    value: String(account.id),
-                    label: account.name,
-                    hint: `${account.login}${account.active ? "" : " · inativa"}`,
-                  })),
-                ]}
-                onChange={(value) => set("mt5AccountID", value)}
-                hint="A bridge e o token vêm da conta (Configurações › Contas MT5). Trocar a conta exige o agente parado e sem posições na conta atual."
+                label="Ponte"
+                value={values.exchange}
+                options={exchangeOptions}
+                onChange={(exchange) => setValues((v) => withExchange(v, exchange))}
+                hint="Trocar a ponte limpa a conta escolhida da outra ponte."
               />
-              {values.mt5AccountID === "" && (
+              {onExness ? (
+                <SelectField
+                  label="Conta"
+                  value={values.exnessAccountID}
+                  error={errorOf("exnessAccountID")}
+                  options={[
+                    { value: "", label: "Escolha a conta Exness" },
+                    ...exnessAccounts.map((account) => ({
+                      value: String(account.id),
+                      label: account.name,
+                      hint: [
+                        account.account_number,
+                        kindLabel(account.kind).text,
+                        account.read_only ? "somente leitura" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    })),
+                  ]}
+                  onChange={(value) => set("exnessAccountID", value)}
+                  hint={
+                    exnessAccounts.length === 0
+                      ? "Nenhuma conta Exness: adicione em Configurações › Contas de negociação."
+                      : "O acesso e a chave vêm da conta (Configurações › Contas de negociação)."
+                  }
+                />
+              ) : (
+                <SelectField
+                  label="Conta"
+                  value={values.mt5AccountID}
+                  options={[
+                    { value: "", label: "Nenhuma: bridge informada no agente" },
+                    ...mt5Accounts.map((account) => ({
+                      value: String(account.id),
+                      label: account.name,
+                      hint: `${account.login}${account.active ? "" : " · inativa"}`,
+                    })),
+                  ]}
+                  onChange={(value) => set("mt5AccountID", value)}
+                  hint="A bridge e o token vêm da conta (Configurações › Contas de negociação)."
+                />
+              )}
+              {!onExness && values.mt5AccountID === "" && (
                 <TextField
                   label="URL da bridge"
                   {...text("bridgeURL")}
@@ -381,7 +456,7 @@ export function AgentForm({ agent, prompts, onSaved, onClose }: Props) {
                   placeholder="http://mt5:18812"
                 />
               )}
-              {creating && values.mt5AccountID === "" && (
+              {!onExness && creating && values.mt5AccountID === "" && (
                 <TextField
                   label="Token da bridge"
                   {...text("bridgeToken")}
@@ -390,35 +465,62 @@ export function AgentForm({ agent, prompts, onSaved, onClose }: Props) {
                   hint="Dá para definir depois, no card."
                 />
               )}
-              <TextField
-                label="Magic"
-                {...text("magic")}
-                mono
-                inputMode="numeric"
-                placeholder="opcional"
-                hint="Em branco, um hash do comentário."
-              />
-              <TextField
-                label="Comentário"
-                {...text("comment")}
-                mono
-                maxLength={maxComment}
-                placeholder="opcional"
-                hint={`Até ${maxComment} caracteres; em branco, nb: e a estratégia (ex.: nb:llm).`}
-              />
+              {!onExness && (
+                <>
+                  <TextField
+                    label="Magic"
+                    {...text("magic")}
+                    mono
+                    inputMode="numeric"
+                    placeholder="opcional"
+                    hint="Em branco, um hash do comentário."
+                  />
+                  <TextField
+                    label="Comentário"
+                    {...text("comment")}
+                    mono
+                    maxLength={maxComment}
+                    placeholder="opcional"
+                    hint={`Até ${maxComment} caracteres; em branco, nb: e a estratégia (ex.: nb:llm).`}
+                  />
+                </>
+              )}
             </div>
-            <div className={values.realAllowed ? "agent-real on" : "agent-real"}>
-              <Switch
-                label="Permitir conta real"
-                checked={values.realAllowed}
-                onChange={(realAllowed) => set("realAllowed", realAllowed)}
-              />
+            {onExness && exnessAccount?.read_only && (
               <p className="field-hint">
-                {values.realAllowed
-                  ? "Atenção: o agente poderá operar uma conta real, com dinheiro de verdade."
-                  : "Desligado, o agente só opera conta demo: numa conta real, ele se recusa a iniciar."}
+                A conta é somente leitura: o agente só roda em paper (dados da Exness, execução
+                simulada).
               </p>
-            </div>
+            )}
+            {onExness ? (
+              <div className={values.exnessRealAllowed ? "agent-real on" : "agent-real"}>
+                <Switch
+                  label="Permitir conta real"
+                  checked={values.exnessRealAllowed}
+                  onChange={(real) => set("exnessRealAllowed", real)}
+                />
+                <p className="field-hint">
+                  {values.exnessRealAllowed
+                    ? exnessAccount && !exnessAccount.allow_real
+                      ? "A conta não permite conta real: as duas autorizações são necessárias, então o agente continua só em demo."
+                      : "Atenção: com a conta também autorizada, o agente poderá operar uma conta real, com dinheiro de verdade."
+                    : "Desligado, o agente só opera conta demo: numa conta real, ele se recusa a operar."}
+                </p>
+              </div>
+            ) : (
+              <div className={values.realAllowed ? "agent-real on" : "agent-real"}>
+                <Switch
+                  label="Permitir conta real"
+                  checked={values.realAllowed}
+                  onChange={(realAllowed) => set("realAllowed", realAllowed)}
+                />
+                <p className="field-hint">
+                  {values.realAllowed
+                    ? "Atenção: o agente poderá operar uma conta real, com dinheiro de verdade."
+                    : "Desligado, o agente só opera conta demo: numa conta real, ele se recusa a iniciar."}
+                </p>
+              </div>
+            )}
           </Section>
 
           {llm && (

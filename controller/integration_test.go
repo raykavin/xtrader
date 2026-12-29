@@ -563,7 +563,8 @@ func TestSettingsAPI_CreateAnAgent(t *testing.T) {
 		Account: &ui.AgentAccountSettings{BridgeURL: "http://127.0.0.1:18812", Magic: ptrTo(int64(4242)),
 			Comment: secret("nb:gold")},
 		LLM:   &ui.AgentLLMSettings{Provider: "openai", Model: "gpt-5", ReasoningEffort: secret("low")},
-		Model: "openai gpt-5", PromptID: &prompt.ID,
+		Model: "openai gpt-5", PromptID: &prompt.ID, Exchange: ui.ExchangeMT5,
+		Venue:      &ui.AgentVenue{Exchange: ui.ExchangeMT5, Mode: "live", Connection: ui.VenueConnectionUnknown},
 		Secrets:    ui.AgentSecretsPresent{LLMAPIKey: true, BridgeToken: true},
 		Protection: ui.ProtectionSettings{Unit: ui.ProtectionUnitATR},
 		DailyLimit: ui.DailyLimitSettings{BrokerStops: ptrTo(true), // the stops at the broker on, never set

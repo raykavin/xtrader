@@ -1218,7 +1218,7 @@ func (s *supervised) sqlExec(query string, args ...any) error {
 // not trade refused before anything is sent.
 func TestBridgeTrader(t *testing.T) {
 	bridge := newFakeBridge(t, "bridge-token", 10203040, "BRL")
-	trader := newBridgeTrader()
+	trader := newBridgeTrader(nil)
 	ctx := context.Background()
 	agent := bridgeAgent{magic: 101, comment: "nb:fibonacci"}
 	p := protected(1, 101)

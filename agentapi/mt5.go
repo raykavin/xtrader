@@ -261,3 +261,36 @@ func (b ExnessBook) Overlaps(o ExnessBook) bool {
 	}
 	return false
 }
+
+// exnessBridgeSuffix ends the host of the bridge of an account of Exness in
+// the controller: a reserved name (.invalid) that never resolves, served in
+// the process by the controller (see controller.exnessBridge), so the readers
+// of the bridges of MT5 read an account of Exness alike.
+const exnessBridgeSuffix = ".exness.invalid"
+
+// ExnessBridgeURL returns the bridge of the account of Exness of number in the
+// controller, see exnessBridgeSuffix.
+func ExnessBridgeURL(number string) string {
+	return "http://exness-" + number + exnessBridgeSuffix
+}
+
+// ExnessNumberOfBridge returns the account of Exness of a bridge of
+// ExnessBridgeURL, false for another bridge.
+func ExnessNumberOfBridge(bridge string) (string, bool) {
+	u, err := url.Parse(bridge)
+	if err != nil {
+		return "", false
+	}
+	host := u.Hostname()
+	if !strings.HasPrefix(host, "exness-") || !strings.HasSuffix(host, exnessBridgeSuffix) {
+		return "", false
+	}
+	number := strings.TrimSuffix(strings.TrimPrefix(host, "exness-"), exnessBridgeSuffix)
+	return number, number != ""
+}
+
+// ExnessMagic returns the magic number an agent of id stands for on the
+// bridge of an account of Exness in the controller: out of the range of the
+// magic numbers of MT5 (31 bits), one per agent, given only to the positions
+// it owns.
+func ExnessMagic(id int64) int64 { return int64(1)<<40 | id }

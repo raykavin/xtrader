@@ -24,6 +24,7 @@ const agent = (fields: Partial<AgentSettings>): AgentSettings => ({
   kind: "trend",
   mode: "live",
   api_address: "localhost:5580",
+  exchange: "mt5",
   enabled: true,
   launched: true,
   restart: true,

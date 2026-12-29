@@ -257,8 +257,9 @@ func (m *mt5Accounts) runningOn(ctx context.Context, account store.MT5Account) (
 	}
 	var running []string
 	for _, a := range agents {
-		if a.Account == nil || !agentapi.SameMT5Bridge(a.Account.BridgeURL, account.BridgeURL) {
-			continue
+		if a.Venue() != agentapi.ExchangeMT5 || a.Account == nil ||
+			!agentapi.SameMT5Bridge(a.Account.BridgeURL, account.BridgeURL) {
+			continue // an agent of Exness keeps its bridge of MT5 for a link back, trading none
 		}
 		if m.isRunning(a.Name) {
 			running = append(running, a.Name)
@@ -448,8 +449,9 @@ func (m *mt5Accounts) importAccounts(ctx context.Context) {
 	}
 	var bridges []*bridgeAgents
 	for _, a := range agents {
-		if a.Account == nil || a.MT5AccountOf() != nil || a.Account.BridgeURL == "" {
-			continue
+		if a.Venue() != agentapi.ExchangeMT5 || a.Account == nil || a.MT5AccountOf() != nil ||
+			a.Account.BridgeURL == "" {
+			continue // an agent of Exness is never linked to an account of MT5 behind it
 		}
 		i := slices.IndexFunc(bridges, func(b *bridgeAgents) bool {
 			return agentapi.SameMT5Bridge(b.url, a.Account.BridgeURL)
@@ -956,12 +958,17 @@ func (s *settings) handleMT5AccountEvents(w http.ResponseWriter, r *http.Request
 // they can't be read), never switched under it; "" when it can.
 func (m *mt5Accounts) unlinkable(ctx context.Context, a store.Agent) string {
 	if m.isRunning(a.Name) {
+		if a.Venue() == agentapi.ExchangeExness {
+			return "Pare o agente antes de trocar a ponte ou a conta Exness dele."
+		}
 		return "Pare o agente antes de trocar a conta MT5 dele."
 	}
-	if a.Account == nil || a.Account.BridgeURL == "" {
+	if a.Venue() == agentapi.ExchangeMT5 && (a.Account == nil || a.Account.BridgeURL == "") {
 		return ""
 	}
-	open, err := m.exposure(ctx, a.Account.BridgeURL, []string{a.Name})
+	// its current venue: the bridge of its account of MT5, or the one of its
+	// account of Exness in the controller (see exnessBridge)
+	open, err := m.exposure(ctx, a.MT5Book().Bridge, []string{a.Name})
 	if err != nil {
 		return sentence(err.Error())
 	}
@@ -981,10 +988,12 @@ func (s *settings) linkAgent(w http.ResponseWriter, r *http.Request, a store.Age
 	if account := a.MT5AccountOf(); account != nil {
 		current = account.ID
 	}
-	if id == current {
+	if id == current && a.ExnessLink == nil {
 		return false
 	}
-	if why := s.mt5.unlinkable(r.Context(), a); why != "" {
+	release := s.manager.Fence(a.Name) // no start under the switch
+	defer release()
+	if why := s.switchable(r.Context(), a); why != "" {
 		writeJSONError(w, http.StatusConflict, why)
 		return true
 	}

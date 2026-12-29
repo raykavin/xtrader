@@ -34,7 +34,6 @@ import { AppShell, type NavHint } from "./AppShell";
 import { ConfigFileSettings } from "./ConfigFileSettings";
 import { DailyLimitsSettings } from "./DailyLimitsSettings";
 import { LayoutSettings } from "./LayoutSettings";
-import { MT5AccountsSettings } from "./MT5AccountsSettings";
 import { NewsSettings } from "./NewsSettings";
 import { PageHeader } from "./PageHeader";
 import { PromptsSettings } from "./PromptsSettings";
@@ -42,6 +41,7 @@ import { RolesSettings } from "./RolesSettings";
 import { Alert, Loading, Skeleton } from "./States";
 import { SupervisorSettings } from "./SupervisorSettings";
 import { TelegramSettings } from "./TelegramSettings";
+import { TradingAccountsSettings } from "./TradingAccountsSettings";
 import { UsersSettings } from "./UsersSettings";
 
 /** How often the state of the agents and of the bot is read again. */
@@ -60,9 +60,9 @@ const intros: Record<SettingsTab, SectionIntro> = {
       "Num agente em execução, “Ligado”, “Painel de trading”, “Controle via Telegram”, “Permitir reanálise” e o prompt valem na hora; o resto, depois de reiniciar.",
   },
   contas: {
-    title: "Contas MT5",
+    title: "Contas de negociação",
     description:
-      "Um terminal fica numa conta por vez. Trocar a conta dele pede confirmação: os agentes param, as posições são fechadas e as ordens pendentes, canceladas.",
+      "As contas que os agentes operam, de cada ponte: MetaTrader 5 (um terminal por conta, pela bridge) ou Exness API (direto pela API da Exness, sem MT5). Cada agente opera uma conta só, e a ponte dele é a da conta, escolhida no agente.",
   },
   limites: {
     title: "Limites",
@@ -105,7 +105,7 @@ const intros: Record<SettingsTab, SectionIntro> = {
   arquivo: {
     title: "Importar e exportar",
     description:
-      "Guarde num arquivo o que escolher (agentes, contas MT5, prompts, limites, layout e mais) e importe aqui ou em outra instalação. A importação mostra antes o que muda em cada item e só aplica o que você marcar.",
+      "Guarde num arquivo o que escolher (agentes, contas de negociação, prompts, limites, layout e mais) e importe aqui ou em outra instalação. A importação mostra antes o que muda em cada item e só aplica o que você marcar.",
   },
 };
 
@@ -296,7 +296,7 @@ export function SettingsPage() {
         )}
       </Panel>
       <Panel tab="contas" shown={tab} allowed={shown}>
-        <MT5AccountsSettings intro={intros.contas} />
+        <TradingAccountsSettings intro={intros.contas} />
       </Panel>
       <Panel tab="limites" shown={tab} allowed={shown}>
         <DailyLimitsSettings intro={intros.limites} />

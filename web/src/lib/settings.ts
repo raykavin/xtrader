@@ -12,6 +12,7 @@ import type {
   AgentSettingsRequest,
   DecisionPrompt,
 } from "../api/types";
+import { ExchangeExness, ExchangeMT5 } from "../api/types";
 import type { StatusMark } from "../components/StatusIcon";
 
 /** The CSRF token of the session in the cookies of the page, empty without one. */
@@ -568,8 +569,14 @@ export interface AgentFormValues {
   telegramControl: boolean;
   /** Whether the LLM of an LLM agent may be asked again (Permitir reanálise), off for a new one. */
   reanalysis: boolean;
+  /** Its bridge (Ponte): ExchangeMT5 or ExchangeExness, its account of that bridge apart. */
+  exchange: string;
   /** The account of MT5 it trades, its ID; "" for its own bridge (legacy). */
   mt5AccountID: string;
+  /** The account of the Exness API it trades, its ID; "" for none yet. */
+  exnessAccountID: string;
+  /** The agent's half of the double authorization of a real account of Exness. */
+  exnessRealAllowed: boolean;
   bridgeURL: string;
   magic: string;
   comment: string;
@@ -613,7 +620,10 @@ export function agentFormValues(agent?: AgentSettings): AgentFormValues {
     tradePanel: agent?.trade_panel ?? false,
     telegramControl: agent?.telegram_control ?? false,
     reanalysis: agent?.reanalysis ?? false,
+    exchange: agent?.exchange === ExchangeExness ? ExchangeExness : ExchangeMT5,
     mt5AccountID: agent?.mt5_account_id ? String(agent.mt5_account_id) : "",
+    exnessAccountID: agent?.exness_account_id ? String(agent.exness_account_id) : "",
+    exnessRealAllowed: agent?.exness_real_allowed ?? false,
     bridgeURL: account?.bridge_url ?? "",
     magic: account?.magic ? String(account.magic) : "",
     comment: account?.comment ?? "",
@@ -630,6 +640,28 @@ export function agentFormValues(agent?: AgentSettings): AgentFormValues {
     params: Object.keys(params)
       .sort()
       .map((key, id) => ({ id, key, value: params[key] ?? "" })),
+  };
+}
+
+/** Whether a URL is the placeholder bridge of an account of Exness, never dialed. */
+export function exnessPlaceholder(url: string): boolean {
+  return /^http:\/\/exness-\d+\.exness\.invalid\/?$/.test(url.trim());
+}
+
+/**
+ * The form with its bridge (Ponte) changed to exchange: the account of the
+ * other bridge, incompatible, cleared, and the placeholder bridge of an
+ * account of Exness cleared on MT5 for a real one to be typed; nothing else.
+ */
+export function withExchange(values: AgentFormValues, exchange: string): AgentFormValues {
+  if (exchange === values.exchange) return values;
+  if (exchange === ExchangeExness) return { ...values, exchange, mt5AccountID: "" };
+  return {
+    ...values,
+    exchange: ExchangeMT5,
+    exnessAccountID: "",
+    exnessRealAllowed: false,
+    bridgeURL: exnessPlaceholder(values.bridgeURL) ? "" : values.bridgeURL,
   };
 }
 
@@ -668,7 +700,9 @@ export function agentFormErrors(values: AgentFormValues, creating: boolean): Age
     "apiAddress",
     blank(values.apiAddress) ? "Informe o endereço da API." : addressError(values.apiAddress),
   );
-  if (values.mt5AccountID === "") {
+  if (values.exchange === ExchangeExness) {
+    check("exnessAccountID", values.exnessAccountID === "" ? "Escolha a conta Exness." : null);
+  } else if (values.mt5AccountID === "") {
     // its own bridge, without an account of MT5
     check(
       "bridgeURL",
@@ -677,8 +711,11 @@ export function agentFormErrors(values: AgentFormValues, creating: boolean): Age
         : httpURLError(values.bridgeURL),
     );
   }
-  check("magic", magicError(values.magic));
-  check("comment", commentError(values.comment));
+  if (values.exchange !== ExchangeExness) {
+    // on Exness, its positions are told by the controller's records, not by a magic number
+    check("magic", magicError(values.magic));
+    check("comment", commentError(values.comment));
+  }
   if (values.kind === "llm") {
     check("provider", llmProviders.includes(values.provider) ? null : "Escolha o provedor.");
     check("model", modelError(values.model));
@@ -732,6 +769,14 @@ export function agentCreateRequest(values: AgentFormValues): AgentCreateRequest 
     bridge_token: values.mt5AccountID ? undefined : filled(values.bridgeToken),
     mt5_account_id: values.mt5AccountID ? Number(values.mt5AccountID) : undefined,
   };
+  if (values.exchange === ExchangeExness) {
+    // no bridge of MT5: its account of Exness, the controller giving it a placeholder
+    request.account = { bridge_url: "", real_allowed: false };
+    request.bridge_token = undefined;
+    request.mt5_account_id = undefined;
+    request.exness_account_id = Number(values.exnessAccountID);
+    request.exness_real_allowed = values.exnessRealAllowed;
+  }
   if (values.kind === "llm") {
     request.llm = {
       provider: values.provider,
@@ -777,13 +822,23 @@ export function agentUpdateRequest(
   if (changed("launched")) request.launched = values.launched;
   if (changed("restart")) request.restart = values.restart;
 
-  if (changed("mt5AccountID")) request.mt5_account_id = Number(values.mt5AccountID || 0);
   const account: AgentAccountRequest = {};
-  if (changed("bridgeURL") && values.mt5AccountID === "")
-    account.bridge_url = values.bridgeURL.trim();
-  if (changed("magic")) account.magic = parseCount(values.magic) ?? 0;
-  if (changed("comment")) account.comment = values.comment.trim();
-  if (changed("realAllowed")) account.real_allowed = values.realAllowed;
+  if (values.exchange === ExchangeExness) {
+    // its bridge from its account: the account of Exness, with its half of the authorization
+    if (changed("exchange") || changed("exnessAccountID"))
+      request.exness_account_id = Number(values.exnessAccountID);
+    if (changed("exchange") || changed("exnessRealAllowed"))
+      request.exness_real_allowed = values.exnessRealAllowed;
+  } else {
+    if (changed("exchange")) request.exness_account_id = 0; // off Exness, back on MT5
+    if (changed("mt5AccountID") || (changed("exchange") && values.mt5AccountID !== ""))
+      request.mt5_account_id = Number(values.mt5AccountID || 0);
+    if ((changed("bridgeURL") || changed("exchange")) && values.mt5AccountID === "")
+      account.bridge_url = values.bridgeURL.trim();
+    if (changed("magic")) account.magic = parseCount(values.magic) ?? 0;
+    if (changed("comment")) account.comment = values.comment.trim();
+    if (changed("realAllowed")) account.real_allowed = values.realAllowed;
+  }
   if (Object.keys(account).length > 0) request.account = account;
 
   if (values.kind === "llm") {

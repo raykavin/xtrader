@@ -121,8 +121,8 @@ func (m *mt5Accounts) planSwitch(ctx context.Context, target store.MT5Account, a
 			func(l store.MT5Account) bool { return l.ID == account.ID }) {
 			plan.linked = append(plan.linked, a)
 		}
-		if a.Account == nil || a.Account.BridgeURL == "" {
-			continue
+		if a.Venue() != agentapi.ExchangeMT5 || a.Account == nil || a.Account.BridgeURL == "" {
+			continue // an agent of Exness doesn't trade the terminal
 		}
 		if slices.ContainsFunc(bridges, func(b string) bool { return agentapi.SameMT5Bridge(b, a.Account.BridgeURL) }) {
 			plan.agents = append(plan.agents, a.Name)

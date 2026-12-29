@@ -7,7 +7,13 @@ import {
   updateAgentSettings,
 } from "../api/client";
 import type { AgentSettings, AgentSettingsRequest, PromptInfo } from "../api/types";
-import { PermAgentsManage, PermLimitsManage, PermTradingOperate } from "../api/types";
+import {
+  ExchangeExness,
+  PermAgentsManage,
+  PermLimitsManage,
+  PermTradingOperate,
+} from "../api/types";
+import { connectionLabel, exchangeLabel, venueSummary } from "../lib/exnessAccounts";
 import {
   type AgentGroup,
   agentGroups,
@@ -335,9 +341,16 @@ function AgentCard({
           <span className="tag">{agentKindLabel(agent.kind)}</span>
           <span
             className={paper ? "tag" : "tag tag-live"}
-            title={paper ? "Carteira simulada" : "Conta MT5"}
+            title={paper ? "Dados da ponte, execução simulada" : "Opera a conta da ponte"}
           >
             {agent.mode}
+          </span>
+          <span
+            className={agent.exchange === ExchangeExness ? "tag tag-venue exness" : "tag tag-venue"}
+            title={`Ponte e conta: ${venueSummary(agent.venue)}. ${connectionLabel(agent.venue).text}.`}
+          >
+            {exchangeLabel(agent.exchange)}
+            {agent.venue?.account ? ` · ${agent.venue.account}` : ""}
           </span>
           {summary.map((part) => (
             <span key={part.label} className="tag tag-mono" title={part.label}>
@@ -439,9 +452,14 @@ function AgentCard({
               onSave={secret("llm_api_key")}
             />
           )}
-          {agent.mt5_account_id ? (
+          {agent.exchange === ExchangeExness ? (
             <p className="field-hint">
-              Bridge e token vêm da conta MT5 associada (Configurações › Contas MT5).
+              Acesso e chave vêm da conta Exness associada (Configurações › Contas de negociação):
+              nunca enviados ao navegador.
+            </p>
+          ) : agent.mt5_account_id ? (
+            <p className="field-hint">
+              Bridge e token vêm da conta MT5 associada (Configurações › Contas de negociação).
             </p>
           ) : (
             <SecretField

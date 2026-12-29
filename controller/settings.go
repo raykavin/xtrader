@@ -6,10 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	log "github.com/sirupsen/logrus"
 
+	"github.com/raykavin/xtrader/agentapi"
 	"github.com/raykavin/xtrader/store"
 	"github.com/raykavin/xtrader/ui"
 )
@@ -115,6 +117,7 @@ func (s *settings) routes(r chi.Router) {
 	r.With(setUsers).Patch("/roles/{id}", s.handleUpdateRole)
 	r.With(setUsers).Delete("/roles/{id}", s.handleDeleteRole)
 	s.mt5Routes(r)
+	s.exnessRoutes(r)
 }
 
 // decode decodes the JSON payload of the request into v, answering 400 when
@@ -206,6 +209,10 @@ func (s *settings) agentSettings(a store.Agent) ui.AgentSettings {
 		settings.MT5AccountID = account.ID
 		settings.Secrets.BridgeToken = len(account.BridgeToken) > 0
 	}
+	settings.Exchange, settings.Venue = a.Venue(), venueOf(a)
+	if link := a.ExnessLink; link != nil {
+		settings.ExnessAccountID, settings.ExnessRealAllowed = link.AccountID, link.RealAllowed
+	}
 	if l := a.LLM; l != nil {
 		settings.Model = l.Provider + " " + l.Model
 		settings.LLM = &ui.AgentLLMSettings{Provider: l.Provider, Model: l.Model, BaseURL: l.BaseURL,
@@ -229,6 +236,30 @@ func (s *settings) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	account := request.Account
 	var linked *store.MT5Account
+	var exnessAccount *store.ExnessAccount
+	if id := request.ExnessAccountID; id != nil && *id != 0 {
+		if request.MT5AccountID != nil && *request.MT5AccountID != 0 {
+			writeJSONError(w, http.StatusBadRequest, "Escolha uma conta só: MT5 ou Exness.")
+			return
+		}
+		found, err := s.store.ExnessAccount(ctx, *id)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err = checkExnessAgent(checkCtx, s.store, found, store.Params(request.Params))
+		cancel()
+		if err != nil {
+			writeJSONError(w, http.StatusConflict, sentence(err.Error()))
+			return
+		}
+		exnessAccount = &found
+		request.BridgeToken = nil
+		if account.BridgeURL == "" { // no bridge of MT5: the one of its account of Exness, never dialed
+			account.BridgeURL = agentapi.ExnessBridgeURL(found.AccountNumber)
+		}
+	}
 	if id := request.MT5AccountID; id != nil && *id != 0 {
 		mt5, err := s.store.MT5Account(ctx, *id)
 		if err != nil {
@@ -253,8 +284,22 @@ func (s *settings) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Só agentes LLM têm prompt: escolha o LLM do agente ou tire o prompt.")
 		return
 	}
-	created, err := s.store.CreateAgent(ctx, agent, store.AgentSecrets{LLMAPIKey: request.LLMAPIKey,
-		BridgeToken: request.BridgeToken})
+	// created and linked at once: never launched on MT5 before its link to Exness
+	var created store.Agent
+	err := s.store.Transaction(ctx, func(ctx context.Context) error {
+		var err error
+		created, err = s.store.CreateAgent(ctx, agent, store.AgentSecrets{LLMAPIKey: request.LLMAPIKey,
+			BridgeToken: request.BridgeToken})
+		if err != nil || exnessAccount == nil {
+			return err
+		}
+		if err := s.store.SetAgentExnessAccount(ctx, created.ID, &exnessAccount.ID, request.ExnessRealAllowed,
+			changeOf(r, "")); err != nil {
+			return err
+		}
+		created, err = s.store.Agent(ctx, created.ID)
+		return err
+	})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -297,6 +342,24 @@ func (s *settings) handleAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest,
 			"a bridge e o token do agente vêm da conta MT5 dele: troque-os em Configurações › Contas MT5")
 		return
+	}
+	if request.MT5AccountID != nil && *request.MT5AccountID != 0 && request.ExnessAccountID != nil &&
+		*request.ExnessAccountID != 0 {
+		writeJSONError(w, http.StatusBadRequest, "Escolha uma conta só: MT5 ou Exness.")
+		return
+	}
+	if (request.ExnessAccountID != nil || request.ExnessRealAllowed != nil) && (request.MT5AccountID == nil ||
+		*request.MT5AccountID == 0) {
+		id := int64(0)
+		if a.ExnessLink != nil {
+			id = a.ExnessLink.AccountID
+		}
+		if request.ExnessAccountID != nil {
+			id = *request.ExnessAccountID
+		}
+		if s.linkExness(w, r, a, id, request.ExnessRealAllowed) {
+			return
+		}
 	}
 	if request.MT5AccountID != nil && s.linkAgent(w, r, a, *request.MT5AccountID) {
 		return
