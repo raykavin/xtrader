@@ -100,7 +100,7 @@ type stopTarget struct {
 func (d *Dashboard) ServeSupervision(s *store.Store, manager *Manager) *Supervision {
 	sup := &Supervision{store: s, manager: manager, dashboard: d, positions: d.settings.positions,
 		closed: d.settings.closed, client: &http.Client{Timeout: supervisorCallTimeout},
-		bridges: newBridgeTrader(), newChat: chatOf, stateOf: manager.State, now: time.Now, wake: make(chan struct{}, 1),
+		bridges: newBridgeTrader(d.settings.positions.transport), newChat: chatOf, stateOf: manager.State, now: time.Now, wake: make(chan struct{}, 1),
 		locks: make(map[string]*sync.Mutex), flat: make(map[int64]time.Time), stopping: make(map[int64]stopTarget)}
 	sup.daily = newDailyLimiter(sup)
 	d.settings.mt5.supervision = sup // closes the positions of an account leaving its terminal

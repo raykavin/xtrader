@@ -30,6 +30,7 @@ import {
 } from "../lib/mt5Accounts";
 import { searchNote } from "../lib/pagination";
 import { useCan } from "./AccessContext";
+import { AccountsGroupHead } from "./AccountsGroupHead";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { PageHeader } from "./PageHeader";
@@ -46,6 +47,9 @@ const POLL = 10000;
 
 interface Props {
   intro: SectionIntro;
+  /** Shown as the group of MT5 of the tab Contas de negociação, under its head of id headingId. */
+  embedded?: boolean;
+  headingId?: string;
 }
 
 /** The accounts, as a search counts them. */
@@ -576,7 +580,7 @@ function AccountCard({ account, onChange }: { account: MT5AccountInfo; onChange:
  * bridge confirmed of it, and the agents trading it. A terminal is logged in
  * one account at a time: activating another one is refused while it is in use.
  */
-export function MT5AccountsSettings({ intro }: Props) {
+export function MT5AccountsSettings({ intro, embedded = false, headingId }: Props) {
   const manage = useCan(PermMT5AccountsManage);
   const [adding, setAdding] = useState(false);
   const list = usePagedList(
@@ -587,25 +591,32 @@ export function MT5AccountsSettings({ intro }: Props) {
   const listID = useId();
   const load = list.reload;
 
+  const add = manage && !adding && (
+    <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+      <Icon name="plus" size={16} /> {embedded ? "Nova conta MT5" : "Nova conta"}
+    </button>
+  );
   return (
     <>
-      <PageHeader
-        eyebrow="Configurações"
-        title={intro.title}
-        description={intro.description}
-        actions={
-          manage &&
-          !adding && (
-            <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Icon name="plus" size={16} /> Nova conta
-            </button>
-          )
-        }
-      />
+      {embedded ? (
+        <AccountsGroupHead
+          id={headingId ?? "accounts-mt5"}
+          title="MetaTrader 5"
+          description="Um terminal fica numa conta por vez, servido pela bridge dele. Trocar a conta dele pede confirmação: os agentes param, as posições são fechadas e as ordens pendentes, canceladas."
+          actions={add}
+        />
+      ) : (
+        <PageHeader
+          eyebrow="Configurações"
+          title={intro.title}
+          description={intro.description}
+          actions={add}
+        />
+      )}
       {list.error && <Alert tone="error">Não foi possível carregar as contas: {list.error}</Alert>}
       {adding && (
-        <section className="card" aria-label="Nova conta">
-          <h2 className="card-title">Nova conta</h2>
+        <section className="card" aria-label="Nova conta MT5">
+          <h2 className="card-title">Nova conta MT5</h2>
           <AccountEditor
             onCancel={() => setAdding(false)}
             onDone={() => {

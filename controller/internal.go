@@ -97,8 +97,13 @@ func (m *Manager) handleConfig(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, err)
 		return
 	}
-	// what it trades, kept apart from the positions of the agents running
-	if err := m.admit(a, cfg.MT5Book()); err != nil {
+	// what it trades, kept apart from the positions of the agents running: on
+	// Exness, the book of its account (see store.Agent.MT5Book)
+	book := cfg.MT5Book()
+	if a.Venue() == agentapi.ExchangeExness {
+		book = a.MT5Book()
+	}
+	if err := m.admit(a, book); err != nil {
 		log.Errorf("controller: agent %s: %v", a.Name, err)
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
@@ -127,7 +132,17 @@ func configOf(ctx context.Context, st *store.Store, a store.Agent) (agentapi.Con
 		TradePanel: a.TradePanel, TelegramControl: a.TelegramControl, Reanalysis: a.ReanalysisAllowed(),
 		Entries: entries, Protection: protection, Params: a.Params}
 	cfg.BotStopped, _, _ = a.BotStopped()
-	if acc := a.Account; acc != nil {
+	switch account := a.ExnessAccountOf(); {
+	case account != nil: // the account of Exness: no bridge, its private key for the agent signing with it
+		if account.PrivateKey == nil || secrets.ExnessPrivateKey == "" {
+			return agentapi.Config{}, fmt.Errorf("the Exness account %s has no private key", account.Name)
+		}
+		cfg.Account = &agentapi.Account{Exchange: agentapi.ExchangeExness, RealAllowed: a.ExnessLink.RealAllowed,
+			Exness: &agentapi.ExnessAccount{ID: account.ID, Name: account.Name, AccountID: account.AccountNumber,
+				Gateway: account.Gateway, APIKey: account.APIKey, PrivateKey: secrets.ExnessPrivateKey,
+				ReadOnly: account.ReadOnly, AllowReal: account.AllowReal}}
+	case a.Account != nil:
+		acc := a.Account
 		cfg.Account = &agentapi.Account{BridgeURL: acc.BridgeURL, BridgeToken: secrets.BridgeToken, Magic: acc.Magic,
 			Comment: acc.Comment, RealAllowed: acc.RealAllowed}
 	}
@@ -439,6 +454,12 @@ func (m *Manager) write(ctx context.Context, id int64, record agentapi.Record) e
 			return fmt.Errorf("%w: discard %s", errRecord, record.Key)
 		}
 		return m.store.SaveDiscard(ctx, id, discard)
+	case agentapi.KindVenuePosition:
+		var p agentapi.VenuePosition
+		if err := json.Unmarshal(record.Payload, &p); err != nil || p.Exchange != agentapi.ExchangeExness {
+			return fmt.Errorf("%w: venue position %s", errRecord, record.Key)
+		}
+		return m.store.SaveExnessPosition(ctx, id, p)
 	case agentapi.KindPromptStatus:
 		var s agentapi.PromptStatus
 		if err := json.Unmarshal(record.Payload, &s); err != nil {

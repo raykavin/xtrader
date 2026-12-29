@@ -29,6 +29,7 @@ type configArea struct {
 var configAreas = []configArea{
 	{ui.ConfigSectionPrompts, "Prompts", ui.PermPromptsView, ui.PermPromptsManage},
 	{ui.ConfigSectionMT5Accounts, "Contas MT5", ui.PermMT5AccountsView, ui.PermMT5AccountsManage},
+	{ui.ConfigSectionExnessAccounts, "Contas Exness", ui.PermMT5AccountsView, ui.PermMT5AccountsManage},
 	{ui.ConfigSectionAgents, "Agentes", ui.PermAgentsView, ui.PermAgentsManage},
 	{ui.ConfigSectionRoles, "Papéis", ui.PermUsersView, ui.PermUsersManage},
 	{ui.ConfigSectionLimits, "Limites", ui.PermLimitsView, ui.PermLimitsManage},
@@ -38,7 +39,8 @@ var configAreas = []configArea{
 }
 
 // configSecretSections are the sections whose items have secrets.
-var configSecretSections = []string{ui.ConfigSectionMT5Accounts, ui.ConfigSectionAgents, ui.ConfigSectionNews,
+var configSecretSections = []string{ui.ConfigSectionMT5Accounts, ui.ConfigSectionExnessAccounts,
+	ui.ConfigSectionAgents, ui.ConfigSectionNews,
 	ui.ConfigSectionSupervisor, ui.ConfigSectionTelegram}
 
 // configViewPermissions are the permissions of the routes of the
@@ -93,6 +95,9 @@ func configItems(file ui.ConfigFile) map[string][]configItem {
 	}
 	for _, a := range file.MT5Accounts {
 		add(ui.ConfigSectionMT5Accounts, a.Name, fmt.Sprintf("%s (%d · %s)", a.Name, a.Login, a.Server))
+	}
+	for _, a := range file.ExnessAccounts {
+		add(ui.ConfigSectionExnessAccounts, a.Name, fmt.Sprintf("%s (%s)", a.Name, a.AccountNumber))
 	}
 	for _, a := range file.Agents {
 		add(ui.ConfigSectionAgents, a.Name, a.Name)
@@ -158,6 +163,11 @@ func selectConfig(file ui.ConfigFile, selection map[string][]string, allowed fun
 	for _, a := range file.MT5Accounts {
 		if pick(ui.ConfigSectionMT5Accounts, a.Name) {
 			kept.MT5Accounts = append(kept.MT5Accounts, a)
+		}
+	}
+	for _, a := range file.ExnessAccounts {
+		if pick(ui.ConfigSectionExnessAccounts, a.Name) {
+			kept.ExnessAccounts = append(kept.ExnessAccounts, a)
 		}
 	}
 	for _, a := range file.Agents {
@@ -233,7 +243,8 @@ func limitOnly(settings ui.DailyLimitSettings) ui.DailyLimitSettings {
 // withSecrets.
 func currentConfig(ctx context.Context, s *store.Store, withSecrets bool) (ui.ConfigFile, configSecretValues, error) {
 	file := ui.ConfigFile{Format: ui.ConfigFormat, Version: ui.ConfigVersion, AppSchema: store.SchemaVersion}
-	secrets := configSecretValues{Agents: map[string]configAgentSecrets{}, MT5Accounts: map[string]configMT5Secrets{}}
+	secrets := configSecretValues{Agents: map[string]configAgentSecrets{}, MT5Accounts: map[string]configMT5Secrets{},
+		ExnessAccounts: map[string]string{}}
 
 	summaries, err := s.Prompts(ctx)
 	if err != nil {
@@ -269,6 +280,27 @@ func currentConfig(ctx context.Context, s *store.Store, withSecrets bool) (ui.Co
 		}
 	}
 
+	exnessAccounts, err := s.ExnessAccounts(ctx)
+	if err != nil {
+		return file, secrets, err
+	}
+	exnessNames := map[int64]string{}
+	for _, a := range exnessAccounts {
+		exnessNames[a.ID] = a.Name
+		file.ExnessAccounts = append(file.ExnessAccounts, ui.ConfigExnessAccount{Name: a.Name,
+			AccountNumber: a.AccountNumber, Gateway: a.Gateway, APIKey: a.APIKey, AllowReal: a.AllowReal,
+			ReadOnly: a.ReadOnly})
+		if withSecrets {
+			key, err := s.ExnessPrivateKey(a)
+			if err != nil {
+				return file, secrets, err
+			}
+			if key != "" {
+				secrets.ExnessAccounts[a.Name] = key
+			}
+		}
+	}
+
 	agents, err := s.Agents(ctx)
 	if err != nil {
 		return file, secrets, err
@@ -289,8 +321,11 @@ func currentConfig(ctx context.Context, s *store.Store, withSecrets bool) (ui.Co
 				agent.Prompt = promptNames[*llm.PromptID]
 			}
 		}
-		if link := a.MT5Link; link != nil {
+		if link := a.MT5Link; link != nil && a.ExnessLink == nil {
 			agent.MT5Account = accountNames[link.AccountID]
+		}
+		if link := a.ExnessLink; link != nil {
+			agent.ExnessAccount, agent.ExnessRealAllowed = exnessNames[link.AccountID], link.RealAllowed
 		}
 		file.Agents = append(file.Agents, agent)
 		if withSecrets {
@@ -298,7 +333,7 @@ func currentConfig(ctx context.Context, s *store.Store, withSecrets bool) (ui.Co
 			if err != nil {
 				return file, secrets, err
 			}
-			if agent.MT5Account != "" {
+			if agent.MT5Account != "" || agent.ExnessAccount != "" {
 				values.BridgeToken = "" // the account's
 			}
 			if values.LLMAPIKey != "" || values.BridgeToken != "" {
@@ -419,6 +454,16 @@ func secretsOf(all configSecretValues, file ui.ConfigFile, allowed func(section 
 					kept.MT5Accounts = map[string]configMT5Secrets{}
 				}
 				kept.MT5Accounts[a.Name] = values
+			}
+		}
+	}
+	if allowed(ui.ConfigSectionExnessAccounts) {
+		for _, a := range file.ExnessAccounts {
+			if key, ok := all.ExnessAccounts[a.Name]; ok {
+				if kept.ExnessAccounts == nil {
+					kept.ExnessAccounts = map[string]string{}
+				}
+				kept.ExnessAccounts[a.Name] = key
 			}
 		}
 	}

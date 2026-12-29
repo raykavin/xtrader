@@ -17,6 +17,7 @@ import {
   botStoppedNote,
   commentError,
   csrfToken,
+  exnessPlaceholder,
   httpURLError,
   magicError,
   maxTokensError,
@@ -33,6 +34,7 @@ import {
   settingsTabFromHash,
   settingsTabs,
   usernameError,
+  withExchange,
 } from "./settings";
 
 const agent = (fields: Partial<AgentSettings>): AgentSettings => ({
@@ -40,6 +42,7 @@ const agent = (fields: Partial<AgentSettings>): AgentSettings => ({
   kind: "llm",
   mode: "live",
   api_address: "localhost:5580",
+  exchange: "mt5",
   enabled: true,
   launched: true,
   restart: true,
@@ -561,6 +564,99 @@ describe("the account of MT5 of an agent", () => {
   });
 });
 
+describe("the bridge (Ponte) of an agent", () => {
+  const base = {
+    ...agentFormValues(),
+    name: "trend",
+    kind: "trend",
+    apiAddress: "localhost:5570",
+  };
+
+  it("reads the bridge and the account of Exness of its settings, MT5 by default", () => {
+    expect(agentFormValues().exchange).toBe("mt5");
+    const values = agentFormValues(
+      agent({ exchange: "exness", exness_account_id: 7, exness_real_allowed: true }),
+    );
+    expect(values.exchange).toBe("exness");
+    expect(values.exnessAccountID).toBe("7");
+    expect(values.exnessRealAllowed).toBe(true);
+  });
+
+  it("clears the account of the other bridge when it changes, nothing else", () => {
+    const onMT5 = { ...base, mt5AccountID: "3", magic: "42" };
+    const onExness = withExchange(onMT5, "exness");
+    expect(onExness.exchange).toBe("exness");
+    expect(onExness.mt5AccountID).toBe("");
+    expect(onExness.magic).toBe("42");
+    expect(withExchange(onExness, "exness")).toBe(onExness);
+    const chosen = { ...onExness, exnessAccountID: "7", exnessRealAllowed: true };
+    const back = withExchange(
+      { ...chosen, bridgeURL: "http://exness-123456.exness.invalid" },
+      "mt5",
+    );
+    expect(back.exnessAccountID).toBe("");
+    expect(back.exnessRealAllowed).toBe(false);
+    expect(back.bridgeURL, "the placeholder of Exness never kept as a bridge of MT5").toBe("");
+    expect(withExchange({ ...chosen, bridgeURL: "http://mt5:18812" }, "mt5").bridgeURL).toBe(
+      "http://mt5:18812",
+    );
+    expect(exnessPlaceholder("http://exness-1.exness.invalid/")).toBe(true);
+    expect(exnessPlaceholder("http://mt5:18812")).toBe(false);
+  });
+
+  it("asks the account of Exness, never a bridge, magic or comment there", () => {
+    const exness = { ...base, exchange: "exness", magic: "-1", comment: "[bad" };
+    const errors = agentFormErrors(exness, true);
+    expect(errors.exnessAccountID).toBe("Escolha a conta Exness.");
+    expect(errors.bridgeURL).toBeUndefined();
+    expect(errors.magic).toBeUndefined();
+    expect(errors.comment).toBeUndefined();
+    expect(agentFormErrors({ ...exness, exnessAccountID: "7" }, true)).toEqual({});
+  });
+
+  it("creates an agent on its account of Exness, its half of the real authorization as typed", () => {
+    const request = agentCreateRequest({
+      ...base,
+      exchange: "exness",
+      exnessAccountID: "7",
+      mt5AccountID: "3",
+      bridgeToken: "typed",
+    });
+    expect(request.exness_account_id).toBe(7);
+    expect(request.exness_real_allowed).toBe(false);
+    expect(request.mt5_account_id).toBeUndefined();
+    expect(request.bridge_token).toBeUndefined();
+    expect(request.account).toEqual({ bridge_url: "", real_allowed: false });
+  });
+
+  it("moves an agent between the bridges with the fields of the switch only", () => {
+    const onMT5 = { ...base, mt5AccountID: "3", bridgeURL: "http://mt5:18812" };
+    expect(
+      agentUpdateRequest(onMT5, { ...withExchange(onMT5, "exness"), exnessAccountID: "7" }),
+    ).toEqual({
+      exness_account_id: 7,
+      exness_real_allowed: false,
+    });
+    const onExness = { ...base, exchange: "exness", exnessAccountID: "7", bridgeURL: "" };
+    expect(agentUpdateRequest(onExness, { ...onExness, exnessAccountID: "8" })).toEqual({
+      exness_account_id: 8,
+    });
+    expect(agentUpdateRequest(onExness, { ...onExness, exnessRealAllowed: true })).toEqual({
+      exness_real_allowed: true,
+    });
+    expect(
+      agentUpdateRequest(onExness, { ...withExchange(onExness, "mt5"), mt5AccountID: "3" }),
+    ).toEqual({
+      exness_account_id: 0,
+      mt5_account_id: 3,
+    });
+    expect(
+      agentUpdateRequest(onExness, { ...withExchange(onExness, "mt5"), bridgeURL: "http://mt5:1" }),
+    ).toEqual({ exness_account_id: 0, account: { bridge_url: "http://mt5:1" } });
+    expect(agentUpdateRequest(onExness, { ...onExness, magic: "5" })).toBeNull();
+  });
+});
+
 describe("the form of an agent", () => {
   const gold = agent({
     name: "gold",
@@ -598,7 +694,10 @@ describe("the form of an agent", () => {
       tradePanel: false,
       telegramControl: false,
       reanalysis: false,
+      exchange: "mt5",
       mt5AccountID: "",
+      exnessAccountID: "",
+      exnessRealAllowed: false,
       bridgeURL: "",
       magic: "",
       comment: "",

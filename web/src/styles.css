@@ -7473,7 +7473,86 @@ h3.md-heading {
   border-top: 0;
 }
 
-/* the accounts of MT5, on the tab Contas MT5: a card each */
+/* the tab Contas de negociação: a group of accounts by bridge, MT5 then the Exness API */
+.accounts-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-5);
+}
+
+.accounts-group + .accounts-group {
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--glass-border);
+}
+
+.accounts-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.accounts-group-heading {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.accounts-group-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+/* the steps of a test of an account of Exness and its events */
+.exness-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.exness-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.exness-steps li.ok svg {
+  color: var(--pos);
+}
+
+.exness-steps li.failed svg {
+  color: var(--neg);
+}
+
+.exness-events {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+
+/* a secret typed in a textarea, eg: a private key: masked as a password */
+.secret-text {
+  min-height: 64px;
+  resize: vertical;
+  -webkit-text-security: disc;
+}
+
+/* the bridge of an agent, MetaTrader 5 or the Exness API, and its account */
+.tag-venue.exness {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* the accounts of MT5, on the tab Contas de negociação: a card each */
 .mt5-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr));

@@ -51,7 +51,8 @@ const (
 // broker nor controller), and the ones the backtest sets itself.
 var backtestFlagsDropped = []string{"mode", "api", "trade-panel", "telegram-control", "reanalysis", "mt5-bridge",
 	"mt5-magic", "mt5-comment", "mt5-live", "mt5-token", "mt5-poll", "outbox-quarantine", "csv", "csv-timeframe",
-	"backtest-config", "mt5-contract-size", "fee", "calendar-mcp"}
+	"backtest-config", "mt5-contract-size", "fee", "calendar-mcp", "exchange", "exness-gateway", "exness-account",
+	"exness-api-key", "exness-read-only", "exness-real"}
 
 // backtestLLMFlagsDropped are the flags of an LLM agent its backtests never
 // pass: the calendar and the blocks of the news (their forecasts and revisions
@@ -135,7 +136,7 @@ func (d *Dashboard) ServeBacktests(s *store.Store, agents config.Agents, cfg con
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(agents.Dir, dir)
 	}
-	b := &Backtests{store: s, agents: agents, cfg: cfg, dir: dir, candles: newCandleCache(dir),
+	b := &Backtests{store: s, agents: agents, cfg: cfg, dir: dir, candles: newCandleCache(dir, newBridgeTransport(newExnessBridge(s))),
 		wake: make(chan struct{}, 1), running: make(map[int64]context.CancelFunc), canceled: make(map[int64]bool),
 		calendars: make(map[string]*llm.MCPCalendar)}
 	d.backtests = b

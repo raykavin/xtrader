@@ -101,8 +101,11 @@ type candleCache struct {
 	pending map[string]*sync.Mutex // by file, one read at a time
 }
 
-func newCandleCache(dir string) *candleCache {
-	return &candleCache{dir: dir, client: &http.Client{Timeout: backtestReadTimeout},
+// newCandleCache returns the cache in dir, reading the bridges over transport
+// (the bridges of the accounts of Exness in the process too, see
+// bridgeTransport; nil for the default one).
+func newCandleCache(dir string, transport http.RoundTripper) *candleCache {
+	return &candleCache{dir: dir, client: &http.Client{Timeout: backtestReadTimeout, Transport: transport},
 		pending: make(map[string]*sync.Mutex)}
 }
 

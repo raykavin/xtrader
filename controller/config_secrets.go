@@ -19,11 +19,12 @@ import (
 // the news, of the XTrader AI and of the bot of Telegram. Never written to a
 // disk nor to a log: sealed in the file, see sealConfigSecrets.
 type configSecretValues struct {
-	Agents      map[string]configAgentSecrets `json:"agents,omitempty"`
-	MT5Accounts map[string]configMT5Secrets   `json:"mt5_accounts,omitempty"`
-	News        string                        `json:"news,omitempty"`
-	Supervisor  string                        `json:"supervisor,omitempty"`
-	Telegram    string                        `json:"telegram,omitempty"`
+	Agents         map[string]configAgentSecrets `json:"agents,omitempty"`
+	MT5Accounts    map[string]configMT5Secrets   `json:"mt5_accounts,omitempty"`
+	ExnessAccounts map[string]string             `json:"exness_accounts,omitempty"` // the private keys, by account
+	News           string                        `json:"news,omitempty"`
+	Supervisor     string                        `json:"supervisor,omitempty"`
+	Telegram       string                        `json:"telegram,omitempty"`
 }
 
 // configAgentSecrets are the secrets of an agent: the key of its language
@@ -43,7 +44,8 @@ type configMT5Secrets struct {
 
 // empty reports whether no secret is set.
 func (v configSecretValues) empty() bool {
-	return len(v.Agents) == 0 && len(v.MT5Accounts) == 0 && v.News == "" && v.Supervisor == "" && v.Telegram == ""
+	return len(v.Agents) == 0 && len(v.MT5Accounts) == 0 && len(v.ExnessAccounts) == 0 &&
+		v.News == "" && v.Supervisor == "" && v.Telegram == ""
 }
 
 // The derivation of the key of the secrets of a configuration file from its

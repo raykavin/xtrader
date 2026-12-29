@@ -305,6 +305,7 @@ func (d *Dashboard) statuses(ctx context.Context) []ui.AgentStatus {
 				Supervision: supervisions[a.Name]}
 			if s, ok := stored[a.Name]; ok {
 				statuses[i].Pairs = agentPairs(s.Params)
+				statuses[i].Venue = venueOf(s)
 			}
 			if period, ok := periods[a.Name]; ok {
 				current := uiPeriod(period, nil)
@@ -386,4 +387,33 @@ func (d *Dashboard) handleAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.StripPrefix("/api/agents/"+name, a.proxy).ServeHTTP(w, r)
+}
+
+// venueOf returns where the agent a trades, for the dashboard: its venue, the
+// name of its account, its mode and environment, and how the connection of
+// its account stood when last checked (the test of an account of Exness, the
+// session of the terminal of an account of MT5).
+func venueOf(a store.Agent) *ui.AgentVenue {
+	venue := &ui.AgentVenue{Exchange: a.Venue(), Mode: a.Mode, Connection: ui.VenueConnectionUnknown}
+	check := func(at *time.Time, failure string) {
+		if at == nil {
+			return
+		}
+		venue.CheckedAt = at.Unix()
+		venue.Connection, venue.Detail = ui.VenueConnectionOK, ""
+		if failure != "" {
+			venue.Connection, venue.Detail = ui.VenueConnectionFailed, failure
+		}
+	}
+	switch {
+	case a.ExnessAccountOf() != nil:
+		account := a.ExnessAccountOf()
+		venue.Account, venue.Environment = account.Name, account.Kind
+		check(account.CheckedAt, account.CheckError)
+	case a.MT5AccountOf() != nil:
+		account := a.MT5AccountOf()
+		venue.Account, venue.Environment = account.Name, account.Kind
+		check(account.CheckedAt, account.CheckError)
+	}
+	return venue
 }

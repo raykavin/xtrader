@@ -440,7 +440,39 @@ export interface AgentStatus {
    * the settings of the controller.
    */
   pairs?: string[];
+  /**
+   * Venue is where it trades, as its settings tell it: the venue, the name
+   * of the account, its mode and how its connection stands, as last told.
+   */
+  venue?: AgentVenue;
 }
+/**
+ * AgentVenue is where an agent trades, for the dashboard: Exchange (mt5,
+ * exness); Account the name of its account ("" without one); Mode live or
+ * paper, and the account demo or real (Environment, "" unknown); Connection
+ * ok, failed or unknown, its Detail why; CheckedAt when (Unix seconds).
+ */
+export interface AgentVenue {
+  exchange: string;
+  account?: string;
+  mode: string;
+  environment?: string;
+  connection: string;
+  detail?: string;
+  checked_at?: number /* int64 */;
+}
+/**
+ * The connections of a venue, see AgentVenue.
+ */
+export const VenueConnectionOK = "ok";
+/**
+ * The connections of a venue, see AgentVenue.
+ */
+export const VenueConnectionFailed = "failed";
+/**
+ * The connections of a venue, see AgentVenue.
+ */
+export const VenueConnectionUnknown = "unknown";
 /**
  * AgentsResponse lists the agents of the dashboard, in the order of its
  * configuration. The API of each one is under /api/agents/{name}.
@@ -1181,6 +1213,20 @@ export interface AgentSettings {
   params: { [key: string]: string};
   account?: AgentAccountSettings;
   mt5_account_id?: number /* int64 */; // the account of MT5 it trades, see MT5AccountInfo
+  /**
+   * Exchange is its venue, derived from its account: ExchangeMT5 or
+   * ExchangeExness; on Exness, ExnessAccountID its account (see
+   * ExnessAccountInfo) and ExnessRealAllowed the agent's half of the double
+   * authorization of a real account
+   */
+  exchange: string;
+  exness_account_id?: number /* int64 */;
+  exness_real_allowed?: boolean;
+  /**
+   * Venue is where it trades, see AgentVenue: the bridge, the nickname of
+   * its account, its mode and how the connection of the account stood
+   */
+  venue?: AgentVenue;
   llm?: AgentLLMSettings;
   model?: string;
   prompt_id?: number /* int64 */;
@@ -1315,6 +1361,14 @@ export interface AgentSettingsRequest {
    * with the agent stopped and flat on its former one
    */
   mt5_account_id?: number /* int64 */;
+  /**
+   * ExnessAccountID links the agent to an account of Exness (its venue
+   * Exness from then on), with ExnessRealAllowed (the agent's half of the
+   * double authorization): only with the agent stopped and flat, nothing of
+   * unknown outcome, on its former venue
+   */
+  exness_account_id?: number /* int64 */;
+  exness_real_allowed?: boolean;
 }
 /**
  * AgentParam is a param set by the global parametrizer: the name of a flag
@@ -2086,6 +2140,11 @@ export interface AgentCreateRequest {
   params?: { [key: string]: string};
   account: AgentAccountSettings;
   mt5_account_id?: number /* int64 */; // its account of MT5, its bridge and token then
+  /**
+   * ExnessAccountID makes its venue the account of Exness, in place of MT5
+   */
+  exness_account_id?: number /* int64 */;
+  exness_real_allowed?: boolean;
   llm?: AgentLLMSettings;
   prompt_id?: number /* int64 */;
   llm_api_key?: string;
@@ -3626,6 +3685,113 @@ export interface MT5AccountEventsResponse {
   events: MT5AccountEventInfo[];
 }
 /**
+ * The venues of an agent (AgentSettings.Exchange): the bridge of MetaTrader
+ * 5, or the Exness Trader API.
+ */
+export const ExchangeMT5 = "mt5";
+/**
+ * The venues of an agent (AgentSettings.Exchange): the bridge of MetaTrader
+ * 5, or the Exness Trader API.
+ */
+export const ExchangeExness = "exness";
+/**
+ * ExnessAccountInfo is an account of the Exness Trader API on the dashboard:
+ * its trading account, Gateway and API key identifier, never its private key,
+ * only whether it is set; its kind (demo, real) and currency as the API
+ * confirmed them, when and why not (CheckError); the agents linked to it.
+ */
+export interface ExnessAccountInfo {
+  id: number /* int64 */;
+  name: string;
+  account_number: string;
+  gateway: string;
+  api_key: string;
+  allow_real: boolean;
+  read_only: boolean;
+  kind?: string;
+  currency?: string;
+  checked_at?: number /* int64 */;
+  check_error?: string;
+  private_key_set: boolean;
+  agents: string[];
+  updated_by?: string;
+  updated_at: number /* int64 */;
+}
+/**
+ * ExnessAccountsResponse answers GET /api/settings/exness-accounts, by name:
+ * the page asked for, see PageInfo.
+ */
+export interface ExnessAccountsResponse extends PageInfo {
+  accounts: ExnessAccountInfo[];
+}
+/**
+ * ExnessAccountRequest is the body of POST /api/settings/exness-accounts (an
+ * account, every field and the private key required) and of PATCH
+ * /api/settings/exness-accounts/{id} (the fields set): the private key
+ * written only, an empty one keeping it (absent too); Reason recorded.
+ */
+export interface ExnessAccountRequest {
+  name?: string;
+  account_number?: string;
+  gateway?: string;
+  api_key?: string;
+  private_key?: string;
+  allow_real?: boolean;
+  read_only?: boolean;
+  reason?: string;
+}
+/**
+ * The steps of a test of an account of Exness, see ExnessTestStep.
+ */
+export const ExnessStepKey = "key"; // the private key read, its public half matching
+/**
+ * The steps of a test of an account of Exness, see ExnessTestStep.
+ */
+export const ExnessStepDiscovery = "discovery"; // the Access Point discovered on the Gateway
+/**
+ * The steps of a test of an account of Exness, see ExnessTestStep.
+ */
+export const ExnessStepAccount = "account"; // the account read at the Access Point, the same number
+/**
+ * The steps of a test of an account of Exness, see ExnessTestStep.
+ */
+export const ExnessStepEnviron = "environment"; // demo or real, against the authorization of the account
+/**
+ * ExnessTestStep is a step of a test of an account of Exness: done or not,
+ * what came of it.
+ */
+export interface ExnessTestStep {
+  step: string;
+  ok: boolean;
+  detail?: string;
+}
+/**
+ * ExnessAccountTest answers POST /api/settings/exness-accounts/{id}/test,
+ * reads only: the steps done in order, the first failing one last (Failed);
+ * what the API confirmed of the account (kind, currency, name); Guidance what
+ * to check (eg: the scope of the key for a 1002); Note that a read proves no
+ * permission to trade.
+ */
+export interface ExnessAccountTest {
+  ok: boolean;
+  steps: ExnessTestStep[];
+  failed?: string;
+  kind?: string;
+  currency?: string;
+  name?: string;
+  error?: string;
+  guidance?: string;
+  note: string;
+  at: number /* int64 */;
+}
+/**
+ * ExnessAccountEventsResponse answers GET
+ * /api/settings/exness-accounts/{id}/events, never a secret.
+ */
+export interface ExnessAccountEventsResponse {
+  events: MT5AccountEventInfo[];
+}
+/**
  * ConfigFormat names a configuration file of the controller, of
  * ConfigVersion: the settings of the dashboard a user exported, to import
  * again here or in another installation, see ConfigFile.
@@ -3645,6 +3811,11 @@ export const ConfigSectionPrompts = "prompts";
  * The sections of a configuration file, see ConfigFile.
  */
 export const ConfigSectionMT5Accounts = "mt5_accounts";
+/**
+ * ConfigSectionExnessAccounts are the accounts of the Exness Trader API,
+ * under the permissions of the accounts of MT5 (the trading accounts)
+ */
+export const ConfigSectionExnessAccounts = "exness_accounts";
 /**
  * The sections of a configuration file, see ConfigFile.
  */
@@ -3722,6 +3893,11 @@ export interface ConfigFile {
   exported_by: string;
   prompts?: ConfigPrompt[];
   mt5_accounts?: ConfigMT5Account[];
+  /**
+   * ExnessAccounts are the accounts of the Exness Trader API, their private
+   * keys among the secrets only
+   */
+  exness_accounts?: ConfigExnessAccount[];
   agents?: ConfigAgent[];
   limits?: ConfigLimits;
   news?: ConfigNews;
@@ -3752,6 +3928,18 @@ export interface ConfigMT5Account {
   read_only: boolean;
 }
 /**
+ * ConfigExnessAccount is an account of the Exness Trader API in a
+ * configuration file, by name: its private key among the secrets only.
+ */
+export interface ConfigExnessAccount {
+  name: string;
+  account_number: string;
+  gateway: string;
+  api_key: string;
+  allow_real: boolean;
+  read_only: boolean;
+}
+/**
  * ConfigAgent is an agent in a configuration file, by name: its settings, its
  * params (of its language model too, merged), its account, its language
  * model, its prompt and its account of MT5 by name ("" for none: the prompt
@@ -3774,6 +3962,12 @@ export interface ConfigAgent {
   llm?: ConfigAgentLLM;
   prompt?: string;
   mt5_account?: string;
+  /**
+   * ExnessAccount is its account of Exness, by name (its venue then), and
+   * ExnessRealAllowed the agent's half of the double authorization
+   */
+  exness_account?: string;
+  exness_real_allowed?: boolean;
   protection: ProtectionSettings;
   daily_limit: DailyLimitSettings;
 }

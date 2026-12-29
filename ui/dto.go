@@ -362,7 +362,31 @@ type AgentStatus struct {
 	// Pairs are the pairs it trades, as its settings tell them; none without
 	// the settings of the controller.
 	Pairs []string `json:"pairs,omitempty"`
+	// Venue is where it trades, as its settings tell it: the venue, the name
+	// of the account, its mode and how its connection stands, as last told.
+	Venue *AgentVenue `json:"venue,omitempty"`
 }
+
+// AgentVenue is where an agent trades, for the dashboard: Exchange (mt5,
+// exness); Account the name of its account ("" without one); Mode live or
+// paper, and the account demo or real (Environment, "" unknown); Connection
+// ok, failed or unknown, its Detail why; CheckedAt when (Unix seconds).
+type AgentVenue struct {
+	Exchange    string `json:"exchange"`
+	Account     string `json:"account,omitempty"`
+	Mode        string `json:"mode"`
+	Environment string `json:"environment,omitempty"`
+	Connection  string `json:"connection"`
+	Detail      string `json:"detail,omitempty"`
+	CheckedAt   int64  `json:"checked_at,omitempty"`
+}
+
+// The connections of a venue, see AgentVenue.
+const (
+	VenueConnectionOK      = "ok"
+	VenueConnectionFailed  = "failed"
+	VenueConnectionUnknown = "unknown"
+)
 
 // AgentsResponse lists the agents of the dashboard, in the order of its
 // configuration. The API of each one is under /api/agents/{name}.
@@ -874,6 +898,16 @@ type AgentSettings struct {
 	Params       map[string]string     `json:"params"`
 	Account      *AgentAccountSettings `json:"account,omitempty"`
 	MT5AccountID int64                 `json:"mt5_account_id,omitempty"` // the account of MT5 it trades, see MT5AccountInfo
+	// Exchange is its venue, derived from its account: ExchangeMT5 or
+	// ExchangeExness; on Exness, ExnessAccountID its account (see
+	// ExnessAccountInfo) and ExnessRealAllowed the agent's half of the double
+	// authorization of a real account
+	Exchange          string `json:"exchange"`
+	ExnessAccountID   int64  `json:"exness_account_id,omitempty"`
+	ExnessRealAllowed bool   `json:"exness_real_allowed,omitempty"`
+	// Venue is where it trades, see AgentVenue: the bridge, the nickname of
+	// its account, its mode and how the connection of the account stood
+	Venue        *AgentVenue           `json:"venue,omitempty"`
 	LLM          *AgentLLMSettings     `json:"llm,omitempty"`
 	Model        string                `json:"model,omitempty"`
 	PromptID     *int64                `json:"prompt_id,omitempty"`
@@ -992,6 +1026,12 @@ type AgentSettingsRequest struct {
 	// MT5AccountID links the agent to an account of MT5 (0 unlinks it): only
 	// with the agent stopped and flat on its former one
 	MT5AccountID *int64 `json:"mt5_account_id,omitempty"`
+	// ExnessAccountID links the agent to an account of Exness (its venue
+	// Exness from then on), with ExnessRealAllowed (the agent's half of the
+	// double authorization): only with the agent stopped and flat, nothing of
+	// unknown outcome, on its former venue
+	ExnessAccountID   *int64 `json:"exness_account_id,omitempty"`
+	ExnessRealAllowed *bool  `json:"exness_real_allowed,omitempty"`
 }
 
 // AgentParam is a param set by the global parametrizer: the name of a flag
@@ -1633,10 +1673,13 @@ type AgentCreateRequest struct {
 	Params          map[string]string    `json:"params,omitempty"`
 	Account         AgentAccountSettings `json:"account"`
 	MT5AccountID    *int64               `json:"mt5_account_id,omitempty"` // its account of MT5, its bridge and token then
-	LLM             *AgentLLMSettings    `json:"llm,omitempty"`
-	PromptID        *int64               `json:"prompt_id,omitempty"`
-	LLMAPIKey       *string              `json:"llm_api_key,omitempty"`
-	BridgeToken     *string              `json:"bridge_token,omitempty"`
+	// ExnessAccountID makes its venue the account of Exness, in place of MT5
+	ExnessAccountID   *int64            `json:"exness_account_id,omitempty"`
+	ExnessRealAllowed bool              `json:"exness_real_allowed,omitempty"`
+	LLM               *AgentLLMSettings `json:"llm,omitempty"`
+	PromptID          *int64            `json:"prompt_id,omitempty"`
+	LLMAPIKey         *string           `json:"llm_api_key,omitempty"`
+	BridgeToken       *string           `json:"bridge_token,omitempty"`
 }
 
 // PromptInfo is a prompt of the LLM agents without its content, with the
@@ -2986,6 +3029,97 @@ type MT5AccountEventsResponse struct {
 	Events []MT5AccountEventInfo `json:"events"`
 }
 
+// The venues of an agent (AgentSettings.Exchange): the bridge of MetaTrader
+// 5, or the Exness Trader API.
+const (
+	ExchangeMT5    = "mt5"
+	ExchangeExness = "exness"
+)
+
+// ExnessAccountInfo is an account of the Exness Trader API on the dashboard:
+// its trading account, Gateway and API key identifier, never its private key,
+// only whether it is set; its kind (demo, real) and currency as the API
+// confirmed them, when and why not (CheckError); the agents linked to it.
+type ExnessAccountInfo struct {
+	ID            int64    `json:"id"`
+	Name          string   `json:"name"`
+	AccountNumber string   `json:"account_number"`
+	Gateway       string   `json:"gateway"`
+	APIKey        string   `json:"api_key"`
+	AllowReal     bool     `json:"allow_real"`
+	ReadOnly      bool     `json:"read_only"`
+	Kind          string   `json:"kind,omitempty"`
+	Currency      string   `json:"currency,omitempty"`
+	CheckedAt     int64    `json:"checked_at,omitempty"`
+	CheckError    string   `json:"check_error,omitempty"`
+	PrivateKeySet bool     `json:"private_key_set"`
+	Agents        []string `json:"agents"`
+	UpdatedBy     string   `json:"updated_by,omitempty"`
+	UpdatedAt     int64    `json:"updated_at"`
+}
+
+// ExnessAccountsResponse answers GET /api/settings/exness-accounts, by name:
+// the page asked for, see PageInfo.
+type ExnessAccountsResponse struct {
+	PageInfo `tstype:",extends"`
+	Accounts []ExnessAccountInfo `json:"accounts"`
+}
+
+// ExnessAccountRequest is the body of POST /api/settings/exness-accounts (an
+// account, every field and the private key required) and of PATCH
+// /api/settings/exness-accounts/{id} (the fields set): the private key
+// written only, an empty one keeping it (absent too); Reason recorded.
+type ExnessAccountRequest struct {
+	Name          *string `json:"name,omitempty"`
+	AccountNumber *string `json:"account_number,omitempty"`
+	Gateway       *string `json:"gateway,omitempty"`
+	APIKey        *string `json:"api_key,omitempty"`
+	PrivateKey    *string `json:"private_key,omitempty"`
+	AllowReal     *bool   `json:"allow_real,omitempty"`
+	ReadOnly      *bool   `json:"read_only,omitempty"`
+	Reason        string  `json:"reason,omitempty"`
+}
+
+// The steps of a test of an account of Exness, see ExnessTestStep.
+const (
+	ExnessStepKey       = "key"         // the private key read, its public half matching
+	ExnessStepDiscovery = "discovery"   // the Access Point discovered on the Gateway
+	ExnessStepAccount   = "account"     // the account read at the Access Point, the same number
+	ExnessStepEnviron   = "environment" // demo or real, against the authorization of the account
+)
+
+// ExnessTestStep is a step of a test of an account of Exness: done or not,
+// what came of it.
+type ExnessTestStep struct {
+	Step   string `json:"step"`
+	OK     bool   `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// ExnessAccountTest answers POST /api/settings/exness-accounts/{id}/test,
+// reads only: the steps done in order, the first failing one last (Failed);
+// what the API confirmed of the account (kind, currency, name); Guidance what
+// to check (eg: the scope of the key for a 1002); Note that a read proves no
+// permission to trade.
+type ExnessAccountTest struct {
+	OK       bool             `json:"ok"`
+	Steps    []ExnessTestStep `json:"steps"`
+	Failed   string           `json:"failed,omitempty"`
+	Kind     string           `json:"kind,omitempty"`
+	Currency string           `json:"currency,omitempty"`
+	Name     string           `json:"name,omitempty"`
+	Error    string           `json:"error,omitempty"`
+	Guidance string           `json:"guidance,omitempty"`
+	Note     string           `json:"note"`
+	At       int64            `json:"at"`
+}
+
+// ExnessAccountEventsResponse answers GET
+// /api/settings/exness-accounts/{id}/events, never a secret.
+type ExnessAccountEventsResponse struct {
+	Events []MT5AccountEventInfo `json:"events"`
+}
+
 // ConfigFormat names a configuration file of the controller, of
 // ConfigVersion: the settings of the dashboard a user exported, to import
 // again here or in another installation, see ConfigFile.
@@ -2998,13 +3132,16 @@ const (
 const (
 	ConfigSectionPrompts     = "prompts"
 	ConfigSectionMT5Accounts = "mt5_accounts"
-	ConfigSectionAgents      = "agents"
-	ConfigSectionLimits      = "limits"
-	ConfigSectionNews        = "news"
-	ConfigSectionSupervisor  = "supervisor"
-	ConfigSectionTelegram    = "telegram"
-	ConfigSectionRoles       = "roles"
-	ConfigSectionDashboard   = "dashboard"
+	// ConfigSectionExnessAccounts are the accounts of the Exness Trader API,
+	// under the permissions of the accounts of MT5 (the trading accounts)
+	ConfigSectionExnessAccounts = "exness_accounts"
+	ConfigSectionAgents         = "agents"
+	ConfigSectionLimits         = "limits"
+	ConfigSectionNews           = "news"
+	ConfigSectionSupervisor     = "supervisor"
+	ConfigSectionTelegram       = "telegram"
+	ConfigSectionRoles          = "roles"
+	ConfigSectionDashboard      = "dashboard"
 )
 
 // The keys of the items of the sections of single settings: the limits, the
@@ -3035,14 +3172,17 @@ type ConfigFile struct {
 	ExportedBy  string             `json:"exported_by"`
 	Prompts     []ConfigPrompt     `json:"prompts,omitempty"`
 	MT5Accounts []ConfigMT5Account `json:"mt5_accounts,omitempty"`
-	Agents      []ConfigAgent      `json:"agents,omitempty"`
-	Limits      *ConfigLimits      `json:"limits,omitempty"`
-	News        *ConfigNews        `json:"news,omitempty"`
-	Supervisor  *ConfigSupervisor  `json:"supervisor,omitempty"`
-	Telegram    *ConfigTelegram    `json:"telegram,omitempty"`
-	Roles       []ConfigRole       `json:"roles,omitempty"`
-	Dashboard   map[string]any     `json:"dashboard,omitempty"`
-	Secrets     *ConfigSecrets     `json:"secrets,omitempty"`
+	// ExnessAccounts are the accounts of the Exness Trader API, their private
+	// keys among the secrets only
+	ExnessAccounts []ConfigExnessAccount `json:"exness_accounts,omitempty"`
+	Agents         []ConfigAgent         `json:"agents,omitempty"`
+	Limits         *ConfigLimits         `json:"limits,omitempty"`
+	News           *ConfigNews           `json:"news,omitempty"`
+	Supervisor     *ConfigSupervisor     `json:"supervisor,omitempty"`
+	Telegram       *ConfigTelegram       `json:"telegram,omitempty"`
+	Roles          []ConfigRole          `json:"roles,omitempty"`
+	Dashboard      map[string]any        `json:"dashboard,omitempty"`
+	Secrets        *ConfigSecrets        `json:"secrets,omitempty"`
 }
 
 // ConfigPrompt is a prompt of the LLM agents in a configuration file, by name.
@@ -3061,6 +3201,17 @@ type ConfigMT5Account struct {
 	BridgeURL string `json:"bridge_url"`
 	AllowReal bool   `json:"allow_real"`
 	ReadOnly  bool   `json:"read_only"`
+}
+
+// ConfigExnessAccount is an account of the Exness Trader API in a
+// configuration file, by name: its private key among the secrets only.
+type ConfigExnessAccount struct {
+	Name          string `json:"name"`
+	AccountNumber string `json:"account_number"`
+	Gateway       string `json:"gateway"`
+	APIKey        string `json:"api_key"`
+	AllowReal     bool   `json:"allow_real"`
+	ReadOnly      bool   `json:"read_only"`
 }
 
 // ConfigAgent is an agent in a configuration file, by name: its settings, its
@@ -3084,8 +3235,12 @@ type ConfigAgent struct {
 	LLM             *ConfigAgentLLM     `json:"llm,omitempty"`
 	Prompt          string              `json:"prompt,omitempty"`
 	MT5Account      string              `json:"mt5_account,omitempty"`
-	Protection      ProtectionSettings  `json:"protection"`
-	DailyLimit      DailyLimitSettings  `json:"daily_limit"`
+	// ExnessAccount is its account of Exness, by name (its venue then), and
+	// ExnessRealAllowed the agent's half of the double authorization
+	ExnessAccount     string             `json:"exness_account,omitempty"`
+	ExnessRealAllowed bool               `json:"exness_real_allowed,omitempty"`
+	Protection        ProtectionSettings `json:"protection"`
+	DailyLimit        DailyLimitSettings `json:"daily_limit"`
 }
 
 // ConfigAgentAccount is the trading account of an agent in a configuration

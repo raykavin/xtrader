@@ -61,6 +61,7 @@ type configImporter struct {
 	stored   configSecretValues     // their secrets, when the file's are opened
 	records  map[string]store.Agent // the agents, by name
 	accounts map[string]store.MT5Account
+	exness   map[string]store.ExnessAccount
 	roles    map[string]store.Role
 	users    map[int64]store.TelegramUser
 	manages  func(section string) bool
@@ -388,7 +389,7 @@ func (imp *configImporter) agents(ctx context.Context) []*importItem {
 		it := imp.item(ui.ConfigSectionAgents, a.Name, a.Name)
 		items = append(items, it)
 		secrets, kept := imp.secrets.Agents[a.Name], imp.stored.Agents[a.Name]
-		if a.MT5Account != "" {
+		if a.MT5Account != "" || a.ExnessAccount != "" {
 			secrets.BridgeToken = "" // the account's
 		}
 		it.preview.Secrets = secrets.LLMAPIKey != "" || secrets.BridgeToken != ""
@@ -401,6 +402,8 @@ func (imp *configImporter) agents(ctx context.Context) []*importItem {
 				it.refuse("Só agentes LLM têm LLM e prompt")
 			case exists && a.Kind != before.Kind:
 				it.refuse(fmt.Sprintf("O agente já existe com o tipo %s: o tipo de um agente não muda", before.Kind))
+			case a.MT5Account != "" && a.ExnessAccount != "":
+				it.refuse("Um agente opera uma conta só: MT5 ou Exness")
 			}
 		}
 		a.DailyLimit = limitOnly(a.DailyLimit)
@@ -409,8 +412,8 @@ func (imp *configImporter) agents(ctx context.Context) []*importItem {
 			continue
 		}
 		record := imp.records[a.Name]
-		if exists && a.MT5Account != before.MT5Account {
-			if why := imp.s.mt5.unlinkable(ctx, record); why != "" {
+		if exists && (a.MT5Account != before.MT5Account || a.ExnessAccount != before.ExnessAccount) {
+			if why := imp.s.switchable(ctx, record); why != "" {
 				it.refuse(why)
 				continue
 			}
@@ -490,6 +493,11 @@ func (imp *configImporter) createAgent(ctx context.Context, a ui.ConfigAgent, se
 			return err
 		}
 	}
+	if a.ExnessAccount != "" {
+		if err := imp.linkExnessOf(ctx, created.ID, a); err != nil {
+			return err
+		}
+	}
 	if !sameFields(a.Protection, created.ProtectionOf()) {
 		if _, err := imp.s.store.SetAgentProtection(ctx, created.ID, a.Protection, imp.by); err != nil {
 			return err
@@ -514,12 +522,17 @@ func (imp *configImporter) updateAgent(ctx context.Context, a, before ui.ConfigA
 	if err != nil {
 		return err
 	}
-	if a.MT5Account != before.MT5Account {
+	if a.MT5Account != before.MT5Account && a.ExnessAccount == "" {
 		var target *int64
 		if account != nil {
 			target = &account.ID
 		}
 		if err := imp.s.store.SetAgentMT5Account(ctx, record.ID, target, imp.mt5Change()); err != nil {
+			return err
+		}
+	}
+	if a.ExnessAccount != before.ExnessAccount || a.ExnessRealAllowed != before.ExnessRealAllowed {
+		if err := imp.linkExnessOf(ctx, record.ID, a); err != nil {
 			return err
 		}
 	}
@@ -801,6 +814,7 @@ func (imp *configImporter) telegram() []*importItem {
 func (imp *configImporter) items(ctx context.Context) []*importItem {
 	items := imp.prompts()
 	items = append(items, imp.mt5Accounts()...)
+	items = append(items, imp.exnessAccounts()...)
 	items = append(items, imp.agents(ctx)...)
 	items = append(items, imp.rolesOf()...)
 	items = append(items, imp.limits(ctx)...)
@@ -829,7 +843,8 @@ func (s *settings) newImporter(ctx context.Context, file ui.ConfigFile, password
 	}
 	imp := &configImporter{s: s, file: file, manages: canManage(ctx), by: userOf(ctx), seen: map[string]bool{},
 		after: map[string]func(context.Context){}, records: map[string]store.Agent{},
-		accounts: map[string]store.MT5Account{}, roles: map[string]store.Role{}, users: map[int64]store.TelegramUser{}}
+		accounts: map[string]store.MT5Account{}, exness: map[string]store.ExnessAccount{}, roles: map[string]store.Role{},
+		users: map[int64]store.TelegramUser{}}
 	if id := userIDOf(ctx); id != 0 {
 		imp.userID = &id
 	}
@@ -861,6 +876,13 @@ func (s *settings) newImporter(ctx context.Context, file ui.ConfigFile, password
 	}
 	for _, a := range accounts {
 		imp.accounts[a.Name] = a
+	}
+	exnessAccounts, err := s.store.ExnessAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range exnessAccounts {
+		imp.exness[a.Name] = a
 	}
 	roles, err := s.store.Roles(ctx)
 	if err != nil {
@@ -1114,4 +1136,74 @@ func changedKeys(a, b any) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// exnessAccounts returns the accounts of the Exness Trader API of the file to
+// import: created or changed as on their screen (no terminal, nothing to
+// activate); the number of one with agents never changed (their positions'
+// history stays with it); a new one needs its private key among the secrets.
+func (imp *configImporter) exnessAccounts() []*importItem {
+	current := map[string]ui.ConfigExnessAccount{}
+	for _, a := range imp.current.ExnessAccounts {
+		current[a.Name] = a
+	}
+	items := []*importItem{}
+	for _, a := range imp.file.ExnessAccounts {
+		it := imp.item(ui.ConfigSectionExnessAccounts, a.Name, fmt.Sprintf("%s (%s)", a.Name, a.AccountNumber))
+		items = append(items, it)
+		key, kept := imp.secrets.ExnessAccounts[a.Name], imp.stored.ExnessAccounts[a.Name]
+		it.preview.Secrets = key != ""
+		before, exists := current[a.Name]
+		if !imp.compare(it, exists, before, a, differs(key, kept)) {
+			continue
+		}
+		if !exists && key == "" {
+			it.refuse("Uma conta Exness nova precisa da chave privada: exporte com os segredos e informe a senha")
+			continue
+		}
+		record := imp.exness[a.Name]
+		input := store.ExnessAccountInput{Name: &a.Name, AccountNumber: &a.AccountNumber, Gateway: &a.Gateway,
+			APIKey: &a.APIKey, AllowReal: &a.AllowReal, ReadOnly: &a.ReadOnly, PrivateKey: nonEmpty(key)}
+		it.apply = func(ctx context.Context) error {
+			if !exists {
+				_, err := imp.s.store.CreateExnessAccount(ctx, input, imp.mt5Change())
+				return err
+			}
+			_, _, err := imp.s.store.UpdateExnessAccount(ctx, record.ID, input, imp.mt5Change())
+			if err == nil {
+				imp.trigger()
+			}
+			return err
+		}
+	}
+	return items
+}
+
+// exnessAccountByName returns the account of Exness of name, as the
+// transaction of ctx reads it: one created by the import too.
+func (imp *configImporter) exnessAccountByName(ctx context.Context, name string) (store.ExnessAccount, error) {
+	accounts, err := imp.s.store.ExnessAccounts(ctx)
+	if err != nil {
+		return store.ExnessAccount{}, err
+	}
+	for _, account := range accounts {
+		if account.Name == name {
+			return account, nil
+		}
+	}
+	return store.ExnessAccount{}, fmt.Errorf("%w: a conta Exness %s não existe: importe-a junto, ou crie-a antes",
+		store.ErrNotFound, name)
+}
+
+// linkExnessOf links the agent of id to the account of Exness of the agent a
+// of the file, by name (none: kept on MT5).
+func (imp *configImporter) linkExnessOf(ctx context.Context, id int64, a ui.ConfigAgent) error {
+	if a.ExnessAccount == "" {
+		return imp.s.store.SetAgentExnessAccount(ctx, id, nil, false, imp.mt5Change())
+	}
+	account, err := imp.exnessAccountByName(ctx, a.ExnessAccount)
+	if err != nil {
+		return err
+	}
+	return imp.s.store.SetAgentExnessAccount(ctx, id, &account.ID, a.ExnessRealAllowed, imp.mt5Change())
 }

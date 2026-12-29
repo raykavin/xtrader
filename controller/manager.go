@@ -559,10 +559,21 @@ func (m *Manager) conflict(name string, live bool, book agentapi.MT5Book) error 
 	if !live {
 		return nil
 	}
+	_, exness := agentapi.ExnessNumberOfBridge(book.Bridge)
 	for _, other := range slices.Sorted(maps.Keys(m.launched)) {
 		l := m.launched[other]
-		if other == name || !l.live || !l.book.Overlaps(book) || !m.supervisor.Running(other) {
+		overlaps := l.book.Overlaps(book)
+		if exness { // on an account of Exness, the account and a pair: nothing tells their positions apart
+			overlaps = l.book.Bridge == book.Bridge && len(book.Common(l.book)) > 0
+		}
+		if other == name || !l.live || !overlaps || !m.supervisor.Running(other) {
 			continue
+		}
+		if exness {
+			number, _ := agentapi.ExnessNumberOfBridge(book.Bridge)
+			return samePositions(fmt.Sprintf("O agente %s, em execução no modo live, opera %s na conta Exness %s: "+
+				"as posições da API não dizem de que agente são, então dois agentes no mesmo ativo da mesma conta não "+
+				"podem ser separados com segurança.", other, strings.Join(book.Common(l.book), ";"), number))
 		}
 		return samePositions(fmt.Sprintf("O agente %s, em execução no modo live, opera %s com o magic %d "+
 			"(comentário %q) na bridge %s: dê a um dos dois um comentário ou um magic próprio.", other,
@@ -755,7 +766,21 @@ func launchHash(a store.Agent) [32]byte {
 		LLM                    *store.LLMSettings
 		BridgeToken            []byte
 		APIKey                 []byte
+		Exness                 *struct {
+			Number, Gateway, APIKey        string
+			ReadOnly, AllowReal, AgentReal bool
+			PrivateKey                     []byte
+		}
 	}{Kind: a.Kind, Mode: a.Mode, APIAddress: a.APIAddress, Restart: a.Restart, Params: a.Params}
+	if account := a.ExnessAccountOf(); account != nil { // its venue, the account of Exness, and its key
+		settings.Exness = &struct {
+			Number, Gateway, APIKey        string
+			ReadOnly, AllowReal, AgentReal bool
+			PrivateKey                     []byte
+		}{Number: account.AccountNumber, Gateway: account.Gateway, APIKey: account.APIKey,
+			ReadOnly: account.ReadOnly, AllowReal: account.AllowReal, AgentReal: a.ExnessLink.RealAllowed,
+			PrivateKey: account.PrivateKey}
+	}
 	if a.Account != nil {
 		account := *a.Account
 		settings.BridgeToken = account.BridgeToken

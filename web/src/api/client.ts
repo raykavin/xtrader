@@ -41,6 +41,11 @@ import type {
   Decision,
   DecisionEvent,
   DecisionsResponse,
+  ExnessAccountEventsResponse,
+  ExnessAccountInfo,
+  ExnessAccountRequest,
+  ExnessAccountsResponse,
+  ExnessAccountTest,
   ExposureRequest,
   ExposureResponse,
   LoginRequest,
@@ -975,6 +980,54 @@ export function fetchMT5AccountEvents(
   signal?: AbortSignal,
 ): Promise<MT5AccountEventsResponse> {
   return getJSON<MT5AccountEventsResponse>(`/settings/mt5-accounts/${id}/events`, signal);
+}
+
+/** The accounts of the Exness API, never their private key (only whether it is set). */
+export function fetchExnessAccounts(signal?: AbortSignal): Promise<ExnessAccountsResponse> {
+  return getJSON<ExnessAccountsResponse>("/settings/exness-accounts", signal);
+}
+
+/** A page of the accounts of the Exness API, of a search, by name. */
+export function fetchExnessAccountsPage(
+  params: ListParams,
+  signal?: AbortSignal,
+): Promise<ExnessAccountsResponse> {
+  return getJSON<ExnessAccountsResponse>(`/settings/exness-accounts${listQuery(params)}`, signal);
+}
+
+/** Creates an account of the Exness API with its private key, sealed: 400 when refused. */
+export function createExnessAccount(request: ExnessAccountRequest): Promise<ExnessAccountInfo> {
+  return postJSON<ExnessAccountInfo>("/settings/exness-accounts", request);
+}
+
+/**
+ * Changes an account of the Exness API, of the fields set, its private key
+ * kept when left empty: 409 for its access, key or permissions while one of
+ * its agents runs.
+ */
+export function updateExnessAccount(
+  id: number,
+  request: ExnessAccountRequest,
+): Promise<ExnessAccountInfo> {
+  return sendJSON<ExnessAccountInfo>("PATCH", `/settings/exness-accounts/${id}`, request);
+}
+
+/** Deletes an account of the Exness API without agents: 409 else. */
+export function deleteExnessAccount(id: number): Promise<void> {
+  return sendJSON<void>("DELETE", `/settings/exness-accounts/${id}`);
+}
+
+/** Tests an account of the Exness API with reads only (discovery, identity, environment): never an order. */
+export function testExnessAccount(id: number): Promise<ExnessAccountTest> {
+  return postJSON<ExnessAccountTest>(`/settings/exness-accounts/${id}/test`);
+}
+
+/** The last events of an account of the Exness API, never a secret. */
+export function fetchExnessAccountEvents(
+  id: number,
+  signal?: AbortSignal,
+): Promise<ExnessAccountEventsResponse> {
+  return getJSON<ExnessAccountEventsResponse>(`/settings/exness-accounts/${id}/events`, signal);
 }
 
 /** Sets the trading hours of all the agents, applied at once: 400 when refused. */

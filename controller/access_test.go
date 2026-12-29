@@ -81,6 +81,12 @@ var routePermissions = map[string][]string{
 	"POST /api/settings/mt5-accounts/{id}/deactivate": {ui.PermMT5AccountsManage},
 	"POST /api/settings/mt5-accounts/{id}/test":       {ui.PermMT5AccountsManage},
 	"GET /api/settings/mt5-accounts/{id}/events":      {ui.PermMT5AccountsView},
+	"GET /api/settings/exness-accounts":               {ui.PermMT5AccountsView, ui.PermAgentsManage},
+	"POST /api/settings/exness-accounts":              {ui.PermMT5AccountsManage},
+	"PATCH /api/settings/exness-accounts/{id}":        {ui.PermMT5AccountsManage},
+	"DELETE /api/settings/exness-accounts/{id}":       {ui.PermMT5AccountsManage},
+	"POST /api/settings/exness-accounts/{id}/test":    {ui.PermMT5AccountsManage},
+	"GET /api/settings/exness-accounts/{id}/events":   {ui.PermMT5AccountsView},
 
 	"GET /api/settings/supervisor":               {ui.PermSupervisorView, ui.PermSupervisorChat},
 	"PATCH /api/settings/supervisor":             {ui.PermSupervisorManage},
