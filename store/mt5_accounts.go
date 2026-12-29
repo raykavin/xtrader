@@ -468,11 +468,32 @@ func (s *Store) SetAgentMT5Account(ctx context.Context, agentID int64, accountID
 				Kind: MT5Unlinked, RequestedBy: change.By, UserID: change.UserID, Reason: change.Reason})
 		}
 		if len(current) > 0 && current[0].AccountID == *accountID {
-			return nil
+			var onExness int64
+			if err := s.conn(ctx).Model(&AgentExnessAccount{}).Where("agent_id = ?", agentID).Count(&onExness).Error; err != nil {
+				return err
+			}
+			if onExness == 0 {
+				return nil
+			}
 		}
 		var account MT5Account
 		if err := s.conn(ctx).Take(&account, *accountID).Error; err != nil {
 			return notFound(err, fmt.Sprintf("a conta MT5 %d", *accountID))
+		}
+		// the agent leaves Exness: its link there removed, recorded
+		var exnessLinks []AgentExnessAccount
+		if err := s.conn(ctx).Where("agent_id = ?", agentID).Find(&exnessLinks).Error; err != nil {
+			return err
+		}
+		if len(exnessLinks) > 0 {
+			if err := s.conn(ctx).Delete(&AgentExnessAccount{}, agentID).Error; err != nil {
+				return err
+			}
+			if err := s.addExnessEvent(ctx, ExnessAccountEvent{AccountID: &exnessLinks[0].AccountID, AgentID: &agentID,
+				Kind: ExnessUnlinked, RequestedBy: change.By, UserID: change.UserID,
+				Reason: joinReason(change.Reason, "agente movido para o MT5")}); err != nil {
+				return err
+			}
 		}
 		link := AgentMT5Account{AgentID: agentID, AccountID: account.ID, UpdatedBy: change.By, UpdatedAt: time.Now()}
 		if err := s.conn(ctx).Save(&link).Error; err != nil {
