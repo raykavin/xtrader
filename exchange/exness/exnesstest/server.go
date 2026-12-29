@@ -80,6 +80,7 @@ type Server struct {
 	instruments map[string]Instrument
 	quotes      map[string]exness.Tick
 	candles     map[string][]exness.Candle // by instrument + " " + timeframe
+	spreads     map[string]float64
 	balance     decimal.Decimal
 	positions   map[string]*exness.Position
 	orders      map[string]*exness.Order
@@ -100,6 +101,7 @@ type Server struct {
 	discoveryErr *exness.APIError
 	accessPoint  string
 	otherAccount string
+	streamsDown  bool
 }
 
 // keyed is an idempotency key used: the operation of its first request.
@@ -120,6 +122,7 @@ func New() *Server {
 		now:        time.Now,
 		quotes:     map[string]exness.Tick{},
 		candles:    map[string][]exness.Candle{},
+		spreads:    map[string]float64{},
 		balance:    decimal.NewFromInt(10000),
 		positions:  map[string]*exness.Position{},
 		orders:     map[string]*exness.Order{},
@@ -228,6 +231,10 @@ func (s *Server) ReleaseEvents() {
 	}
 }
 
+// BlockStreams refuses the handshakes of the streams with a 503 while on (a
+// transient unavailability: the clients retry).
+func (s *Server) BlockStreams(on bool) { s.mu.Lock(); s.streamsDown = on; s.mu.Unlock() }
+
 // CutStreams closes every stream connected.
 func (s *Server) CutStreams() {
 	s.mu.Lock()
@@ -318,8 +325,14 @@ func (s *Server) Orders() []exness.Order {
 // not owned by any agent.
 func (s *Server) OpenManual(instrument, side, volume string) string {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	position, _ := s.open(instrument, side, volume, "", "")
+	position, orders := s.open(instrument, side, volume, "", "")
+	state := s.state()
+	payload, _ := json.Marshal(exness.TransactionPayload{Positions: []exness.Position{*position}, Orders: orders,
+		AccountState: &state})
+	event := exness.Event{Type: exness.EventTransaction, Status: exness.EventSuccess,
+		EventTime: s.now().UTC().Format(time.RFC3339Nano), Payload: payload}
+	s.mu.Unlock()
+	s.broadcast(event)
 	return position.PositionID
 }
 
@@ -575,7 +588,26 @@ func (s *Server) serveCandles(w http.ResponseWriter, r *http.Request) {
 	if out == nil {
 		out = []exness.Candle{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"candles": out})
+	if q.Get("price_type") != "both" {
+		writeJSON(w, http.StatusOK, map[string]any{"candles": out})
+		return
+	}
+	spread := s.spreads[instrument]
+	both := make([]map[string]any, 0, len(out))
+	for _, c := range out {
+		side := func(shift float64) map[string]any {
+			return map[string]any{"open": c.Open + shift, "high": c.High + shift, "low": c.Low + shift, "close": c.Close + shift}
+		}
+		both = append(both, map[string]any{"time": c.Time, "bid": side(0), "ask": side(spread), "volume": c.Volume})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"candles": both})
+}
+
+// SetSpread sets the spread of the ask candles of an instrument over its bid.
+func (s *Server) SetSpread(instrument string, spread float64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.spreads[instrument] = spread
 }
 
 func (s *Server) snapshot() exness.Snapshot {
@@ -937,6 +969,13 @@ func (s *Server) broadcast(event exness.Event) {
 
 // stream serves a WebSocket stream: ticks or events.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request, rest string) {
+	s.mu.Lock()
+	down := s.streamsDown
+	s.mu.Unlock()
+	if down {
+		apiError(w, http.StatusServiceUnavailable, exness.CodeSystemUnavailable, "SYSTEM_TEMPORARY_UNAVAILABLE", "")
+		return
+	}
 	if rest != "/ws/ticks" && rest != "/ws/events" {
 		apiError(w, http.StatusNotFound, exness.CodeRequestInvalid, "REQUEST_INVALID", "unknown stream")
 		return

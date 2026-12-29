@@ -254,7 +254,7 @@ var (
 	// and that the adapter could neither find in the account nor confirm as not
 	// executed: it may have been executed, so it must not be sent again before
 	// the account is checked.
-	ErrMT5OutcomeUnknown = errors.New("mt5: the outcome of the trade request is unknown")
+	ErrMT5OutcomeUnknown = fmt.Errorf("mt5: %w", ErrOutcomeUnknown)
 	// ErrMT5Unsettled is the error of a trade request opening or closing a
 	// position of a pair while the outcome of another one of the pair is
 	// unknown, the account unreadable since (see ErrMT5OutcomeUnknown): not
