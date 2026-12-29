@@ -59,6 +59,7 @@ O controller também serve o **painel web**, o **bot do Telegram** e o **XTrader
 - [Uso](#uso)
   - [Painel web](#painel-web-1)
   - [Contas MT5](#contas-mt5)
+  - [Contas da Exness API](#contas-da-exness-api)
   - [Agentes e parâmetros](#agentes-e-parâmetros)
   - [Redefinir os resultados](#redefinir-os-resultados)
   - [Prompts](#prompts-1)
@@ -693,7 +694,7 @@ Quais agentes podem abrir posição em cada ativo, para todos os agentes, defini
   - **Agentes:** os LLM separados das estratégias, estas agrupadas por família; criar, editar, renomear, excluir, ligar e desligar, reiniciar e definir os segredos.
   - **Renomear** (botão no card do agente): só com o agente desativado e parado. Muda apenas o nome: o agente mantém o ID, a conta (comentário e número mágico na corretora, então as posições continuam dele), o modelo, os segredos, as ordens, as decisões, os resultados e a fila de registros ainda não enviados (o arquivo `data/outbox/<nome>-<id>.db` é renomeado junto; se a troca falhar, nada muda). O nome antigo fica em `agent_former_names`, para os seeds não recriarem o agente com ele, e fica livre para outro agente. No Telegram, o agente é selecionado de novo pelo nome novo (`/agent`).
   - **Resultados** (botão no card do agente): os resultados por período e a redefinição deles. Veja [Redefinir os resultados](#redefinir-os-resultados).
-  - **Contas MT5:** as contas de cada terminal e a troca coordenada da conta ativa. Veja [Contas MT5](#contas-mt5).
+  - **Contas de negociação:** as contas das duas pontes: as do MetaTrader 5, cada terminal com a troca coordenada da conta ativa (veja [Contas MT5](#contas-mt5)), e as da Exness API (veja [Contas da Exness API](#contas-da-exness-api)).
   - **Limites:** o limite diário global, o horário de operação, a exposição por ativo, os agentes por ativo e os limites de cada agente.
   - **Notícias:** o calendário econômico e a janela de bloqueio de todos os agentes. Veja [Notícias](#notícias).
   - **Prompts:** editor com histórico de versões.
@@ -873,8 +874,8 @@ web/                 painel (React 19 + Vite + TypeScript)
   - Go 1.25+: o `go.mod` pede o toolchain `go1.25.14`, que um Go mais antigo baixa sozinho (`GOTOOLCHAIN=auto`, o padrão);
   - PostgreSQL 18;
   - [bun](https://bun.sh), para o painel;
-  - um terminal MT5 com a bridge (`tools/mt5bridge/run.sh`), para os modos live e paper.
-- **Uma conta MT5** (Exness) e, para o agente LLM, uma chave da OpenAI ou da Anthropic.
+  - um terminal MT5 com a bridge (`tools/mt5bridge/run.sh`), para os agentes no MetaTrader 5 (os agentes na Exness API não precisam).
+- **Uma conta da Exness**, pelo MT5 ou pela Exness API, e, para o agente LLM, uma chave da OpenAI ou da Anthropic.
 
 ## Início rápido com Docker
 
@@ -895,7 +896,7 @@ sudo nano /var/containers/xtrader/services/controller/.env  # primeiro usuário 
 cd /var/containers/xtrader && sudo docker compose up -d
 ```
 
-O painel fica em `http://127.0.0.1:8082`, só no loopback do servidor: de fora, pelo ngrok (ou um proxy reverso com HTTPS) do host, ou por um túnel SSH (`ssh -N -L 8082:127.0.0.1:8082 <usuário>@<servidor>`). Depois do login, cadastre a conta do terminal em **Configurações > Contas MT5** (login, servidor, senha, a bridge `http://mt5:18812` e o `MT5_BRIDGE_TOKEN` do `.env` do mt5 como token) e ative-a; depois, crie os agentes em **Configurações > Agentes > Novo agente**, cada um com a conta dele. O passo a passo completo, com calendário econômico, portas, backup e migração, está em [deploy/docker/README.md](deploy/docker/README.md).
+O painel fica em `http://127.0.0.1:8082`, só no loopback do servidor: de fora, pelo ngrok (ou um proxy reverso com HTTPS) do host, ou por um túnel SSH (`ssh -N -L 8082:127.0.0.1:8082 <usuário>@<servidor>`). Depois do login, cadastre a conta do terminal em **Configurações > Contas de negociação**, grupo MetaTrader 5 (login, servidor, senha, a bridge `http://mt5:18812` e o `MT5_BRIDGE_TOKEN` do `.env` do mt5 como token) e ative-a; depois, crie os agentes em **Configurações > Agentes > Novo agente**, cada um com a conta dele. O passo a passo completo, com calendário econômico, portas, backup e migração, está em [deploy/docker/README.md](deploy/docker/README.md).
 
 ## Execução local (host)
 
@@ -922,7 +923,7 @@ O `config.yml` tem só o necessário para subir e acessar o banco. O resto fica 
 
 | No `config.yml`                                                                                                                                                                                                                            | No banco (Configurações)                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `listen`, `database`, `secrets_key`, `migrations`, `bootstrap` (primeiro usuário), `ui`, `agents` (API interna, diretório, comando de cada tipo, tempo de parada), `backtest` (concorrência, diretório, período e execuções máximos, tetos e preços do LLM), `services` (bridge do host), `shutdown_timeout` (parada inteira), `log` | agentes (modo, endereço, conta MT5, modelo, parâmetros, segredos, prompt, proteção), contas MT5, prompts, limites e horário de operação, notícias, XTrader AI, Telegram, usuários e papéis |
+| `listen`, `database`, `secrets_key`, `migrations`, `bootstrap` (primeiro usuário), `ui`, `agents` (API interna, diretório, comando de cada tipo, tempo de parada), `backtest` (concorrência, diretório, período e execuções máximos, tetos e preços do LLM), `services` (bridge do host), `shutdown_timeout` (parada inteira), `log` | agentes (modo, endereço, conta e a ponte dela, modelo, parâmetros, segredos, prompt, proteção), contas de negociação (MT5 e Exness API), prompts, limites e horário de operação, notícias, XTrader AI, Telegram, usuários e papéis |
 
 | Variável                                                    | Uso                                                                                                     |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -959,15 +960,15 @@ Os processos lançados pelo controller não herdam o ambiente dele (e, com isso,
   - As ordens pendentes podem ser arrastadas no gráfico e canceladas na lista de ordens, com o switch **Painel de trading** do agente ligado. Iniciar e parar o bot não depende dele.
   - A reanálise de um agente LLM (**Reanalisar agora**) depende só do switch **Permitir reanálise** dele, com o painel de trading ligado ou não.
   - O seletor de timeframe do gráfico troca só a visualização (veja [Timeframe do gráfico](#painel-web)); a estratégia e o LLM seguem no timeframe de execução do agente.
-- **Configurações (`/settings`):** seções Agentes, Contas MT5, Limites, Notícias, Prompts, XTrader AI, Telegram, Usuários e papéis, Layout e Importar e exportar, na navegação do topo, que também abrem por link (`/settings#prompts`). Cada usuário vê só as seções que o papel dele permite.
-- **Listas: pesquisa e páginas.** As listas carregam do servidor só a página mostrada, 10 itens por vez (5 lotes em Backtesting › Execuções), com o paginador abaixo delas: Contas MT5, Prompts, Telegram › Usuários autorizados, Usuários do painel, Papéis, Limites › Limites por agente, as análises, ações e proteções do XTrader AI (em Configurações e na aba Análises do chat) e, em Backtesting, as execuções e a comparação dos resultados.
-  - **Pesquisa:** Contas MT5 (nome, login, servidor, bridge, tipo, moeda, empresa e agentes), Prompts (nome, descrição e agentes que usam), Usuários autorizados (ID no Telegram e nome), Usuários do painel (usuário e papel) e Papéis (nome, descrição e as áreas das permissões; o Administrador entra em todas) têm uma busca no topo da lista, como a de Agentes: ignora maiúsculas e acentos, cada palavra precisa aparecer em algum campo, Esc ou × limpam, e a nota abaixo diz quantos itens foram encontrados (ou "Nenhum … encontrado para “…”"). A busca vai ao servidor e considera todos os registros, não só os da página; ao buscar, a lista volta para a primeira página.
+- **Configurações (`/settings`):** seções Agentes, Contas de negociação, Limites, Notícias, Prompts, XTrader AI, Telegram, Usuários e papéis, Layout e Importar e exportar, na navegação do topo, que também abrem por link (`/settings#prompts`). Cada usuário vê só as seções que o papel dele permite.
+- **Listas: pesquisa e páginas.** As listas carregam do servidor só a página mostrada, 10 itens por vez (5 lotes em Backtesting › Execuções), com o paginador abaixo delas: Contas de negociação (cada grupo), Prompts, Telegram › Usuários autorizados, Usuários do painel, Papéis, Limites › Limites por agente, as análises, ações e proteções do XTrader AI (em Configurações e na aba Análises do chat) e, em Backtesting, as execuções e a comparação dos resultados.
+  - **Pesquisa:** Contas de negociação (MT5: nome, login, servidor, bridge, tipo, moeda, empresa e agentes; Exness API: apelido, número, Gateway, tipo, moeda e agentes), Prompts (nome, descrição e agentes que usam), Usuários autorizados (ID no Telegram e nome), Usuários do painel (usuário e papel) e Papéis (nome, descrição e as áreas das permissões; o Administrador entra em todas) têm uma busca no topo da lista, como a de Agentes: ignora maiúsculas e acentos, cada palavra precisa aparecer em algum campo, Esc ou × limpam, e a nota abaixo diz quantos itens foram encontrados (ou "Nenhum … encontrado para “…”"). A busca vai ao servidor e considera todos os registros, não só os da página; ao buscar, a lista volta para a primeira página.
   - **Filtros e ordenação:** a comparação dos resultados de um lote ordena por qualquer coluna e filtra (mínimo de operações, agentes LLM) no servidor, antes de paginar; trocar o filtro ou a ordem volta para a primeira página. As demais listas mantêm a ordem de antes (por nome, por ID ou as mais novas primeiro).
   - **Ações:** criar, editar, excluir, ativar, testar e as demais ações das listas continuam iguais; depois de cada uma, a página atual é lida de novo (a última página, se a atual ficou vazia).
 
 ### Contas MT5
 
-As contas do MetaTrader 5 ficam no banco, gerenciadas em **Configurações > Contas MT5**.
+As contas do MetaTrader 5 ficam no banco, gerenciadas em **Configurações > Contas de negociação**, grupo **MetaTrader 5**.
 
 - **Cadastro:** identificação, login, servidor e senha, a bridge do terminal que serve a conta e o token dela, **Permitir conta real** e **Somente leitura**. A senha e o token são cifrados (AES-GCM, com a `XTRADER_SECRETS_KEY`, que fica fora do banco), presos à conta: nunca são exibidos, devolvidos pela API nem registrados. Um campo de segredo deixado em branco mantém o valor; remover é explícito.
 - **Um terminal, uma conta por vez:** a conta **ativa** de cada terminal é a que ele loga. O controller entrega a conta à bridge (`POST /session`), que a guarda sem a senha. O terminal é identificado pelo host e pela porta da bridge e pela instância que ela informa (um identificador gravado em `data/xtrader-bridge/instance`): vários terminais num mesmo host são independentes, duas URLs do mesmo terminal contam como um só, e contas em terminais diferentes ficam ativas e operando ao mesmo tempo, sem interromper umas às outras.
@@ -978,6 +979,19 @@ As contas do MetaTrader 5 ficam no banco, gerenciadas em **Configurações > Con
 - **Importação:** na subida, cada bridge com agentes ainda sem conta vira uma conta (login, servidor, tipo e moeda lidos da própria bridge; o token dos agentes; permitir conta real se ela já serve uma conta real), ativa, com os agentes associados. Nunca duplica (mesmo login e servidor) nem sobrescreve uma conta existente.
 - **Registro:** criação, alterações (com os segredos só como definidos ou não), ativação, desativação, exclusão, importação, associação de agentes, testes e sessões enviadas ficam em `mt5_account_events`.
 - **API:** `GET`/`POST /api/settings/mt5-accounts`, `PATCH`/`DELETE /api/settings/mt5-accounts/{id}`, `POST .../{id}/activate`, `POST .../{id}/test` e `GET .../{id}/events`; o agente ganha `mt5_account_id` em `/api/settings/agents`.
+
+### Contas da Exness API
+
+Os agentes também podem operar uma conta da Exness pela **Exness Trader API**, direto do Go, sem o terminal MT5, sem Wine e sem Python. A ponte pertence à conta: cada agente opera uma conta, escolhida no formulário dele (**Ponte e conta**: primeiro a ponte, MetaTrader 5 ou Exness API, depois a conta, filtrada pela ponte). Não há configuração global, ordem pela outra ponte nem troca automática.
+
+- **Cadastro:** em **Configurações > Contas de negociação**, grupo **Exness API**: apelido, número da conta de negociação, Gateway (DNS hostname `https://` do API Management), identificador da API key (`exnsk-…`), a chave privada Ed25519 (os 128 caracteres hexadecimais da Exness, com a parte pública conferida, ou um PEM PKCS#8 sem senha), **Somente leitura** e **Permitir conta real**. A chave privada é cifrada com a `XTRADER_SECRETS_KEY`, nunca é devolvida, registrada em log nem posta numa linha de comando; em branco numa edição, é mantida.
+- **Testar conexão:** só leituras (a chave, a descoberta do Access Point, a identidade da conta, demo ou real) e diz a etapa que falhou, com o que conferir num `403`/`1002` (o escopo Trading, Read-only ou Full Access, e a conta vinculada à key; Partnership e Transfers não dão Trading). Nunca uma ordem, nunca uma repetição automática de erro de permissão.
+- **Agentes:** em paper, leem os dados da Exness e simulam a execução; em live, enviam as ordens à API, com a intenção e a chave de idempotência gravadas antes do envio, as posições de cada agente registradas pelo controller (a API não tem magic), posições manuais e de outros agentes nunca tocadas. Dois agentes live no mesmo ativo da mesma conta Exness são recusados. Uma conta real exige **Permitir conta real** na conta e no agente. Os limites e stops diários, a exposição, os fechamentos do XTrader AI, o P/L aberto, o desempenho e os backtests (os candles oficiais da API, lidos pelo controller) valem também para esses agentes.
+- **Trocar a ponte ou a conta de um agente:** só com o agente parado e sem posições, ordens pendentes ou operações de resultado incerto na conta atual (lidas, nunca presumidas), e com os ativos dele negociáveis e o lote fixo válido no destino; a troca não fecha, move, reinicia nem autoriza nada, e o histórico fica na conta de origem.
+- **Flags:** `-exchange mt5|exness` (padrão `mt5`) e `-exness-gateway`, `-exness-account`, `-exness-api-key`, `-exness-read-only`, `-exness-real`; a chave privada vem do controller ou, num agente rodando à parte, de `EXNESS_PRIVATE_KEY`.
+- **API:** `GET`/`POST /api/settings/exness-accounts`, `PATCH`/`DELETE /api/settings/exness-accounts/{id}`, `POST .../{id}/test` e `GET .../{id}/events`; o agente ganha `exchange`, `exness_account_id`, `exness_real_allowed` e `venue` em `/api/settings/agents`.
+
+A matriz de suporte MT5 × Exness API, o passo a passo da configuração, o **guia de validação em demo** e o **rollback seguro** estão em [docs/exness-api.pt-BR.md](docs/exness-api.pt-BR.md). A integração foi testada só contra simuladores locais, não contra a API real da Exness.
 
 ### Agentes e parâmetros
 
@@ -1257,7 +1271,7 @@ Em **Configurações › Importar e exportar**, a configuração vai para um arq
   - as preferências deste navegador: layout do painel, tema, tipo de gráfico, ocultar valores e os períodos do P/L fechado e do Desempenho. Elas ficam no navegador e só passam pela tela, nunca pelo controller.
 - **O que fica de fora:**
   - os usuários do painel, porque a senha é um hash;
-  - a conta ativa de cada terminal, que se troca em Contas MT5;
+  - a conta ativa de cada terminal, que se troca em Contas de negociação;
   - o estado de execução: bot parado, bloqueios e travas do dia;
   - o histórico: ordens, decisões, backtests e eventos.
 - **Os itens se referem pelo nome, não pelo ID:** um agente aponta o prompt e a conta MT5 pelos nomes, e as janelas e as regras citam os agentes pelos nomes. Por isso o arquivo serve em outra instalação.
@@ -1366,7 +1380,7 @@ Para relatar uma vulnerabilidade, veja o [SECURITY.md](SECURITY.md), nunca numa 
 - **Proxy reverso:** `X-Forwarded-For` e `X-Forwarded-Proto` só valem quando a conexão vem de um proxy confiável, `ui.trusted_proxies` do `config.yml` (padrão: o loopback, onde roda o ngrok do host). O endereço do cliente, usado nos logs e no limite de login, é o último de `X-Forwarded-For` antes dos proxies confiáveis: os anteriores são informados pelo próprio cliente. No Docker, o ngrok do host chega ao controller pelo gateway da rede do compose (ex.: `172.18.0.1`), por isso o config do container confia na faixa privada do Docker, `172.16.0.0/12`; com a porta do painel publicada só no loopback do host, nenhum outro cliente chega por essa faixa.
 - **Sessões:** duram 7 dias, ficam na memória do controller (reiniciá-lo desloga todos) e são conferidas no banco a cada minuto: usuário desativado, apagado, com outra senha (inclusive trocada por SQL ou pelo migrator) ou sem papel encerra a sessão. Com o banco fora do ar, a sessão segue por até 5 min desde a última conferência, para uma reinicialização do PostgreSQL não deslogar ninguém; depois, é recusada até o banco voltar, quando segue se nada mudou.
 - **Papéis e permissões** (Configurações > Usuários e papéis): cada usuário tem um papel, e o papel diz o que ele vê e faz, por área.
-  - **Áreas:** Painel (ver), Operação (operar), Chat do XTrader AI (usar), Desempenho (ver), e ver e gerenciar em Backtesting, Agentes, Contas MT5, Limites, Notícias, Prompts, XTrader AI, Telegram e Usuários e papéis. O catálogo fica em `ui/access.go` e é servido em `GET /api/roles`.
+  - **Áreas:** Painel (ver), Operação (operar), Chat do XTrader AI (usar), Desempenho (ver), e ver e gerenciar em Backtesting, Agentes, Contas de negociação, Limites, Notícias, Prompts, XTrader AI, Telegram e Usuários e papéis. O catálogo fica em `ui/access.go` e é servido em `GET /api/roles`.
   - **Implícitas:** gerenciar inclui ver; operar e usar o chat incluem ver o painel.
   - **Operação** cobre iniciar e parar o bot, mover e cancelar ordens, a reanálise, o × e o **Zerar tudo**, bloquear e liberar entradas e confirmar ou recusar as propostas do XTrader AI.
   - **Backend:** cada rota da API declara as permissões que exige (qualquer uma delas basta). Sem nenhuma, a resposta é `403` ("Você não tem permissão para esta ação."), inclusive numa chamada direta à API. Algumas listas também servem a outra área: os prompts e as contas MT5 para quem gerencia agentes, os agentes para quem vê os limites, o horário de operação para quem gerencia backtests. Um teste percorre todas as rotas e falha se alguma nova não declarar permissão.
@@ -1390,7 +1404,7 @@ Para relatar uma vulnerabilidade, veja o [SECURITY.md](SECURITY.md), nunca numa 
 - **Conexões lentas:** o painel, a API interna e a API de cada agente dão 10 s para os headers (no máximo 32 KiB) e 30 s para a requisição inteira, corpo incluído, e fecham uma conexão keep-alive ociosa depois de 2 min. A resposta não tem prazo, porque os eventos (SSE) e a espera longa da API interna duram mais que isso.
 - **Logs:** uma mensagem de quem não é usuário do bot do Telegram é recusada e registrada só pelo ID do remetente, no máximo uma linha por minuto (com a contagem das recusadas no intervalo), nunca o conteúdo. Um erro HTTP do servidor MCP do calendário guarda só o início do corpo (1 KiB), sem o token nem nada parecido com uma chave.
 - **XTrader AI:** o modelo nunca recebe chaves, tokens, a URL da bridge, o login da conta nem o número mágico (as contas vão por apelido). Uma leitura que falha entra no retrato só como o motivo (`unreachable`, `refused`, `failed`, "its API doesn't answer"); o erro completo vai só para o log. Ele age só por ferramentas com argumentos validados no backend: nenhuma abre posição, aumenta uma posição, afrouxa um stop, libera entradas ou religa um agente. O canal `supervisor` da API do agente só reduz risco e não é alcançável pelo painel. Fechar posições, parar agora e liberar entradas exigem um usuário logado, com a sessão e o CSRF de sempre. No chat, as ferramentas que agem na hora (`execute_action` e `protect_position`) só são oferecidas a quem pode operar, e `set_daily_limits` só a quem gerencia os limites. Uma chamada sem permissão é recusada mesmo assim; quem não pode operar só consegue propor, e a proposta espera a confirmação de quem pode. Uma bridge em modo só leitura ou numa conta real sem **Permitir conta real** recusa os fechamentos diretos.
-- **Conta real:** exige **Permitir conta real** no agente e na conta MT5 (Configurações > Contas MT5), que a bridge aplica junto com **Somente leitura**.
+- **Conta real:** exige **Permitir conta real** no agente e na conta dele (Configurações > Contas de negociação): no MT5 a bridge aplica isso junto com **Somente leitura**; na Exness API o agente e o controller recusam uma conta real sem as duas, e uma conta somente leitura não recebe ordem. A chave privada da Exness é cifrada como os outros segredos e nunca sai do servidor (veja [docs/exness-api.pt-BR.md](docs/exness-api.pt-BR.md#segurança)).
 - **Portas publicadas no Docker:** só no loopback do host, `127.0.0.1:8082` (painel, para onde o ngrok do host tunela), `127.0.0.1:5900` (VNC, que só sobe com senha) e `127.0.0.1:5432` (PostgreSQL). O Docker publica as portas por fora do firewall do host (ufw), então uma porta em `0.0.0.0` ficaria aberta para a rede mesmo "fechada" no firewall. De outra máquina, use um túnel SSH, ex.: `ssh -N -L 5900:127.0.0.1:5900 <usuário>@<servidor>` para o VNC e `ssh -N -L 5433:127.0.0.1:5432 <usuário>@<servidor>` para o `psql -h 127.0.0.1 -p 5433` (detalhes em [deploy/docker/README.md](deploy/docker/README.md#acesso-de-outra-máquina)).
 - **Dependências:** o `go.mod` fixa o toolchain (`toolchain go1.25.14`), com as correções de segurança da biblioteca padrão, e a imagem compila com o Go 1.26.8. Para conferir as vulnerabilidades conhecidas: `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
 
