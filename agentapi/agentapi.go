@@ -86,15 +86,55 @@ type News struct {
 	BlockImportance string `json:"block_importance,omitempty"`
 }
 
-// Account is the trading account of an agent: the bridge of MT5, the token of
+// The venues of an agent (Account.Exchange).
+const (
+	ExchangeMT5    = "mt5"
+	ExchangeExness = "exness"
+)
+
+// Account is the trading account of an agent: its venue (Exchange, "" for
+// MT5, the agents of a version before), then, on MT5, the bridge, the token of
 // the bridge, and what tells its orders apart there, the magic number and the
-// comment, their defaults when nil.
+// comment, their defaults when nil; on the Exness Trader API, the account of
+// Exness. RealAllowed is the agent's half of the double authorization of a
+// real account, the account's half its own.
 type Account struct {
-	BridgeURL   string  `json:"bridge_url"`
-	BridgeToken string  `json:"bridge_token,omitempty"`
-	Magic       *int64  `json:"magic,omitempty"`
-	Comment     *string `json:"comment,omitempty"`
-	RealAllowed bool    `json:"real_allowed"`
+	Exchange    string         `json:"exchange,omitempty"`
+	BridgeURL   string         `json:"bridge_url"`
+	BridgeToken string         `json:"bridge_token,omitempty"`
+	Magic       *int64         `json:"magic,omitempty"`
+	Comment     *string        `json:"comment,omitempty"`
+	RealAllowed bool           `json:"real_allowed"`
+	Exness      *ExnessAccount `json:"exness,omitempty"`
+}
+
+// Venue returns the venue of the account: ExchangeExness, else ExchangeMT5.
+func (a *Account) Venue() string {
+	if a != nil && a.Exchange == ExchangeExness {
+		return ExchangeExness
+	}
+	return ExchangeMT5
+}
+
+// ExnessAccount is an account of the Exness Trader API: its trading account,
+// the Gateway of its discovery, the identifier of its API key and, a secret
+// never in the command line, its Ed25519 private key; ReadOnly trades nothing
+// (data only), AllowReal is the account's half of the double authorization.
+type ExnessAccount struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	AccountID  string `json:"account_id"`
+	Gateway    string `json:"gateway"`
+	APIKey     string `json:"api_key"`
+	PrivateKey string `json:"private_key,omitempty"`
+	ReadOnly   bool   `json:"read_only"`
+	AllowReal  bool   `json:"allow_real"`
+}
+
+// RealAllowed reports the double authorization of a real account: the
+// agent's and the account's.
+func (a *Account) RealAllowedOnExness() bool {
+	return a != nil && a.Exness != nil && a.RealAllowed && a.Exness.AllowReal
 }
 
 // LLM is the language model of an LLM agent: its Params are its other flags,
@@ -227,12 +267,30 @@ type Remembered struct {
 
 // The kinds of the records of the outbox of an agent, see Record.
 const (
-	KindOrder        = "order"         // a model.Order
-	KindDecision     = "decision"      // a DecisionRecord
-	KindJournal      = "journal"       // a JournalRecord
-	KindPromptStatus = "prompt_status" // a PromptStatus
-	KindDiscard      = "discard"       // a model.Discard
+	KindOrder         = "order"          // a model.Order
+	KindDecision      = "decision"       // a DecisionRecord
+	KindJournal       = "journal"        // a JournalRecord
+	KindPromptStatus  = "prompt_status"  // a PromptStatus
+	KindDiscard       = "discard"        // a model.Discard
+	KindVenuePosition = "venue_position" // a VenuePosition
 )
+
+// VenuePosition is a position of an account of the Exness Trader API the agent
+// opened (or saw closed), for the controller to tell the agent's positions
+// apart from the manual ones and the other agents' (eg: to close them with
+// the agent stopped): the account has no magic number nor comment on its
+// positions. The controller writes it by its account and position.
+type VenuePosition struct {
+	Exchange   string     `json:"exchange"`
+	AccountID  string     `json:"account_id"`
+	PositionID string     `json:"position_id"`
+	Pair       string     `json:"pair"`
+	Side       string     `json:"side"`
+	OrderID    string     `json:"order_id,omitempty"`
+	Key        string     `json:"key"`
+	Opened     time.Time  `json:"opened"`
+	Closed     *time.Time `json:"closed,omitempty"`
+}
 
 // Record is a record an agent keeps through the controller, of its outbox.
 // Seq orders the records of the outbox while it holds them, nothing more: it
@@ -364,7 +422,20 @@ func (cfg Config) Args() []string {
 	if cfg.Reanalysis && cfg.Kind == "llm" { // a flag of the LLM agent only
 		add("reanalysis", "true")
 	}
-	if acc := cfg.Account; acc != nil {
+	if acc := cfg.Account; acc != nil && acc.Venue() == ExchangeExness {
+		add("exchange", ExchangeExness)
+		if x := acc.Exness; x != nil {
+			add("exness-gateway", x.Gateway)
+			add("exness-account", x.AccountID)
+			add("exness-api-key", x.APIKey)
+			if x.ReadOnly {
+				add("exness-read-only", "true")
+			}
+		}
+		if acc.RealAllowedOnExness() {
+			add("exness-real", "true")
+		}
+	} else if acc != nil {
 		if acc.BridgeURL != "" {
 			add("mt5-bridge", acc.BridgeURL)
 		}

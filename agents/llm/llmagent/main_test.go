@@ -171,14 +171,14 @@ func TestLotsToUnits(t *testing.T) {
 }
 
 func TestBacktestPairs(t *testing.T) {
-	v := venue{lots: map[string]float64{"XAUUSDm": 0.05}, mt5: mt5Venue{inLots: true}}
+	v := agentVenue{lots: map[string]float64{"XAUUSDm": 0.05}, inLots: true}
 	require.NoError(t, v.backtestPairs([]string{"XAUUSDm"}, "USD", nil))
 	require.Equal(t, map[string]float64{"XAUUSDm": 5}, v.lots, "100 ounces in a lot")
 
-	v = venue{lots: map[string]float64{"ZZZUSDm": 1}, mt5: mt5Venue{inLots: true}}
+	v = agentVenue{lots: map[string]float64{"ZZZUSDm": 1}, inLots: true}
 	require.ErrorContains(t, v.backtestPairs([]string{"ZZZUSDm"}, "USD", nil), "-mt5-size unit")
 
-	v = venue{lots: map[string]float64{"ZZZUSDm": 1}}
+	v = agentVenue{lots: map[string]float64{"ZZZUSDm": 1}}
 	require.NoError(t, v.backtestPairs([]string{"ZZZUSDm"}, "USD", nil), "in units")
 	require.Equal(t, map[string]float64{"ZZZUSDm": 1}, v.lots)
 }
@@ -191,6 +191,8 @@ func TestCheckVenue(t *testing.T) {
 	}{
 		{"backtest", "mt5", "backtest", 1, ""},
 		{"paper", "mt5", "paper", 1, ""},
+		{"exness paper", "exness", "paper", 1, ""},
+		{"exness live", "exness", "live", 1, ""},
 		{"live with leverage", "mt5", "live", 20, ""},
 		{"unknown exchange", "kraken", "live", 1, `invalid exchange "kraken": mt5`},
 		{"binance is gone", "binance", "paper", 1, `invalid exchange "binance"`},

@@ -3,6 +3,7 @@ package protect
 import (
 	"context"
 	"fmt"
+	"github.com/raykavin/xtrader/exchange"
 	"time"
 
 	"github.com/raykavin/xtrader"
@@ -25,6 +26,9 @@ func Attach(ctx context.Context, bot *xtrader.XTrader, market Market, timeframe 
 		return nil
 	}
 	prefix := "mt5"
+	if _, exness := market.(*exchange.Exness); exness {
+		prefix = "exness"
+	}
 	if !live {
 		prefix = fmt.Sprintf("paper:%x", time.Now().UnixNano())
 	}

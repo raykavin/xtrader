@@ -25,6 +25,7 @@ import (
 	"github.com/raykavin/xtrader/agents/internal/newsguard"
 	"github.com/raykavin/xtrader/agents/internal/protect"
 	"github.com/raykavin/xtrader/agents/internal/remote"
+	"github.com/raykavin/xtrader/agents/internal/venue"
 	"github.com/raykavin/xtrader/agents/llm"
 	"github.com/raykavin/xtrader/agents/metalabel"
 	"github.com/raykavin/xtrader/agents/strategies"
@@ -247,7 +248,7 @@ func run(agent Agent) error {
 	var (
 		strategyName = flag.String("strategy", agent.DefaultStrategy(), "strategy traded: "+strings.Join(about, ", "))
 		mode         = flag.String("mode", "backtest", "backtest, paper or live")
-		exchangeName = flag.String("exchange", "mt5", "exchange traded: mt5, MetaTrader 5 through tools/mt5bridge")
+		exchangeName = flag.String("exchange", "mt5", "exchange traded: mt5, MetaTrader 5 through tools/mt5bridge, or exness, the Exness Trader API (its account in the -exness-* flags, its private key in "+venue.ExnessPrivateKeyEnv+")")
 		currency     = flag.String("currency", "USD", "backtest: currency the symbols are quoted in, eg: GBP for EURGBPm")
 		mt5Bridge    = flag.String("mt5-bridge", exchange.MT5DefaultBaseURL, "mt5: address of the bridge (tools/mt5bridge) running with the terminal logged in the account")
 		mt5TokenArg  = flag.String("mt5-token", "", "mt5, on its own: token of the bridge, its --token (default: "+mt5TokenEnv+"; launched by the controller: the token of its settings)")
@@ -257,6 +258,11 @@ func run(agent Agent) error {
 		mt5Size      = flag.String("mt5-size", "lot", "mt5: how -lot is read, lot (MT5 lots, converted into units of the base asset with the contract size of the pair) or unit")
 		mt5CSize     = flag.String("mt5-contract-size", "", "mt5 backtest: units of the base asset in a lot, to convert -lot, eg: 100 for XAUUSDm; one for all the pairs, one per pair in the order of -pair, or one by pair, eg: XAUUSDm=100 (default: the ones the package knows)")
 		mt5Poll      = flag.Duration("mt5-poll", 0, "mt5: how often the account and the candles are polled (default 1s)")
+		exnGateway   = flag.String("exness-gateway", "", "exness: the Gateway of the account, one of the DNS Hostnames of the API Management of Exness, https://<host>")
+		exnAccount   = flag.String("exness-account", "", "exness: the number of the trading account")
+		exnAPIKey    = flag.String("exness-api-key", "", "exness: the identifier of the API key, exnsk-... (its private key: launched by the controller, the one of its settings; on its own, "+venue.ExnessPrivateKeyEnv+")")
+		exnReal      = flag.Bool("exness-real", false, "exness: allow a real account (the agent's and the account's authorization), refused otherwise")
+		exnReadOnly  = flag.Bool("exness-read-only", false, "exness: the account trades nothing, data only (paper)")
 		pairList     = flag.String("pair", agentapi.DefaultPair, "pairs to trade, separated by ;, eg: XAUUSDm;BTCUSDm")
 		timeframe    = flag.String("timeframe", "1h", "strategy timeframe (the strategies with a stop loss and a take profit at the broker: default the strategy's)")
 		direction    = flag.String("direction", "both", "side of the positions opened: both, buy or sell")
@@ -290,7 +296,7 @@ func run(agent Agent) error {
 	if err != nil {
 		return err
 	}
-	var token string
+	var token, exnessKey string
 	if remoteAgent != nil {
 		// stopped by the controller, it stops trading, then sends its records (see remote.Agent.Serve)
 		var stop context.CancelFunc
@@ -314,10 +320,14 @@ func run(agent Agent) error {
 		}()
 		if account := remoteAgent.Config.Account; account != nil {
 			token = account.BridgeToken
+			if account.Exness != nil {
+				exnessKey = account.Exness.PrivateKey
+			}
 		}
 	} else {
 		flag.Parse()
 		token = mt5Token(*mt5TokenArg)
+		exnessKey = venue.ExnessPrivateKey()
 	}
 	switch {
 	case remoteAgent == nil && *mode == "live":
@@ -438,13 +448,19 @@ func run(agent Agent) error {
 		dash.key = remoteAgent.APIKey
 	}
 	comment := mt5Comment(*mt5CommentAr, chosen.Name)
-	venue := venue{leverage: *leverage, lots: lots,
-		mt5: mt5Venue{bridge: *mt5Bridge, token: token, magic: mt5Magic(*mt5MagicArg, comment),
-			comment: comment, live: *mt5Live, inLots: inLots, poll: *mt5Poll}}
+	exnessVenue := venue.Exness{Gateway: *exnGateway, AccountID: *exnAccount, APIKey: *exnAPIKey,
+		PrivateKey: exnessKey, Real: *exnReal, ReadOnly: *exnReadOnly}
 	if remoteAgent != nil {
-		// the positions the controller keeps apart from the ones of the other agents
-		book := agentapi.MT5Book{Bridge: venue.mt5.bridge, Magic: venue.mt5.magic, Comment: comment, Pairs: pairs}
-		if err := remoteAgent.Config.CheckMT5Book(book); err != nil {
+		exnessVenue.Journal = filepath.Join("data", "exness", strconv.FormatInt(remoteAgent.Config.ID, 10)+".db")
+		exnessVenue.Agent = strconv.FormatInt(remoteAgent.Config.ID, 10)
+		exnessVenue.Ownership = remoteAgent.RecordExnessPosition
+	}
+	trading := agentVenue{lots: lots, inLots: inLots, cfg: venue.Config{Exchange: *exchangeName, Leverage: *leverage,
+		MT5: venue.MT5{Bridge: *mt5Bridge, Token: token, Magic: mt5Magic(*mt5MagicArg, comment), Comment: comment,
+			Live: *mt5Live, Poll: *mt5Poll},
+		Exness: exnessVenue}}
+	if remoteAgent != nil {
+		if err := checkBook(remoteAgent.Config, trading.cfg, comment, pairs); err != nil {
 			return err
 		}
 	}
@@ -501,9 +517,9 @@ func run(agent Agent) error {
 		}
 		return backtestRun(ctx, settings, trader, dash, list(*csvFiles), *csvTimeframe, *fee)
 	case "paper":
-		return paper(ctx, settings, trader, chosen.Name, dash, venue, *fee, remoteAgent)
+		return paper(ctx, settings, trader, chosen.Name, dash, trading, *fee, remoteAgent)
 	case "live":
-		return live(ctx, settings, trader, chosen.Name, dash, venue, remoteAgent)
+		return live(ctx, settings, trader, chosen.Name, dash, trading, remoteAgent)
 	}
 	return fmt.Errorf("invalid mode %q: backtest, paper or live (a real account needs -mt5-live)", *mode)
 }
@@ -713,7 +729,7 @@ func backtestRun(ctx context.Context, settings xtrader.Settings, strategy strate
 }
 
 func paper(ctx context.Context, settings xtrader.Settings, strategy strategy.Strategy, name string,
-	dash dashboard, venue venue, fee float64, agent *remote.Agent) error {
+	dash dashboard, venue agentVenue, fee float64, agent *remote.Agent) error {
 
 	feed, err := venue.connect(ctx, settings.Pairs, false)
 	if err != nil {
@@ -774,7 +790,7 @@ func paper(ctx context.Context, settings xtrader.Settings, strategy strategy.Str
 }
 
 func live(ctx context.Context, settings xtrader.Settings, strategy strategy.Strategy, name string,
-	dash dashboard, venue venue, agent *remote.Agent) error {
+	dash dashboard, venue agentVenue, agent *remote.Agent) error {
 
 	broker, err := venue.connect(ctx, settings.Pairs, true)
 	if err != nil {
@@ -840,55 +856,59 @@ func live(ctx context.Context, settings xtrader.Settings, strategy strategy.Stra
 	return agent.Serve(ctx, apply, bot.Run)
 }
 
-// venue is the exchange of the paper and live modes: MetaTrader 5.
-type venue struct {
-	leverage float64            // of the positions, 1 for none
-	lots     map[string]float64 // the fixed sizes of the positions, by pair, if any
-	mt5      mt5Venue
+// agentVenue is the exchange of the paper and live modes, see venue.Connect,
+// and the fixed sizes of the positions read from -lot.
+type agentVenue struct {
+	cfg    venue.Config
+	lots   map[string]float64 // the fixed sizes of the positions, by pair, if any
+	inLots bool               // -lot is in lots, converted into units once connected
 }
 
-// connect connects to MT5, authenticated when trading on it: the paper mode
-// only needs its candles, reading the market data only.
-func (v venue) connect(ctx context.Context, pairs []string, trading bool) (service.Exchange, error) {
-	options := v.mt5.options(pairs, trading)
-	if v.leverage > 1 {
-		options = append(options, exchange.WithMT5Leverage())
-	}
-	mt5, err := exchange.NewMT5(ctx, options...)
-	if err != nil {
-		return nil, err
-	}
-	// a position worth more than its margin allows would be rejected
-	for _, pair := range pairs {
-		if account := mt5.Leverage(pair); v.leverage > account {
-			return nil, fmt.Errorf("mt5: the account trades %s at 1:%g at most, not 1:%g", pair, account,
-				v.leverage)
-		}
-	}
-	if trading {
-		log.Infof("[SETUP] MT5: magic %d, comment %q", mt5.Magic(), mt5.Comment())
-	}
-	return mt5, nil
+// connect connects the venue, authenticated when trading on it: the paper
+// mode only needs its candles, reading the market data only.
+func (v agentVenue) connect(ctx context.Context, pairs []string, trading bool) (service.Exchange, error) {
+	return venue.Connect(ctx, v.cfg, pairs, trading)
 }
 
-// checkSizes converts the sizes of -lot read in MT5 lots into units of the base
+// checkSizes converts the sizes of -lot read in lots into units of the base
 // asset, with the contract sizes of the account, then checks them against the
 // markets of exch. The strategy shares the map of the sizes, so it must run
 // before the bot starts.
-func (v venue) checkSizes(exch service.Exchange) error {
+func (v agentVenue) checkSizes(exch service.Exchange) error {
 	var contracts map[string]float64
-	if mt5, ok := exch.(*exchange.MT5); ok && v.lots != nil {
-		contracts = make(map[string]float64, len(v.lots))
+	if v.lots != nil {
 		for pair := range v.lots {
-			contracts[pair] = mt5.ContractSize(pair)
+			if size, ok := venue.ContractSize(exch, pair); ok {
+				if contracts == nil {
+					contracts = make(map[string]float64, len(v.lots))
+				}
+				contracts[pair] = size
+			}
 		}
-		if v.mt5.inLots {
+		if contracts != nil && v.inLots {
 			if err := lotsToUnits(v.lots, contracts); err != nil {
 				return err
 			}
 		}
 	}
 	return checkLots(exch, v.lots, contracts)
+}
+
+// checkBook fails when the book the agent trades, as it read its flags, isn't
+// the one of its settings, the one the controller keeps apart from the other
+// agents': on MT5 its bridge, magic number and pairs; on Exness its account
+// and pairs.
+func checkBook(config agentapi.Config, cfg venue.Config, comment string, pairs []string) error {
+	if cfg.Exchange == agentapi.ExchangeExness {
+		want, ok := config.ExnessBook()
+		if !ok || want.AccountID != cfg.Exness.AccountID || !slices.Equal(want.Pairs, pairs) {
+			return fmt.Errorf("the agent %s trades the Exness account %s and %s, not the account of its settings: "+
+				"refused", config.Name, cfg.Exness.AccountID, strings.Join(pairs, ";"))
+		}
+		return nil
+	}
+	book := agentapi.MT5Book{Bridge: cfg.MT5.Bridge, Magic: cfg.MT5.Magic, Comment: comment, Pairs: pairs}
+	return config.CheckMT5Book(book)
 }
 
 // lotsByPair maps the sizes of -lot to the pairs: one for all of them, or one
@@ -1040,17 +1060,17 @@ func (d dashboard) chart(strategy strategy.Strategy, wallet *exchange.PaperWalle
 // currency of the account, eg: the MT5 terminal in BRL; none on the exchanges
 // that don't report them, their profits in the quote of the pairs.
 func accountOptions(broker service.Exchange) []ui.Option {
-	mt5, ok := broker.(*exchange.MT5)
+	positions, ok := venue.PositionsOf(broker)
 	if !ok {
 		return nil
 	}
 	return []ui.Option{
 		ui.WithBrokerPositions(func(pair string) (ui.BrokerPosition, bool) {
-			position, open := mt5.OpenPosition(pair)
+			position, open := positions.OpenPosition(pair)
 			return ui.BrokerPosition{Side: string(position.Side), Quantity: position.Quantity, Entry: position.Entry,
 				Profit: position.Profit, Currency: position.Currency}, open
 		}),
-		ui.WithAccountReporter(mt5),
+		ui.WithAccountReporter(positions),
 	}
 }
 

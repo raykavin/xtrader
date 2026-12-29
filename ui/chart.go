@@ -124,7 +124,10 @@ type currencyReporter interface {
 	AccountCurrency() string
 }
 
-var _ currencyReporter = (*exchange.MT5)(nil)
+var (
+	_ currencyReporter = (*exchange.MT5)(nil)
+	_ currencyReporter = (*exchange.Exness)(nil)
+)
 
 // knownCurrency returns the currency of the account when known, without
 // asking the broker. The caller holds c.mu.

@@ -325,7 +325,7 @@ func (c *Chart) handleSupervisionClose(w http.ResponseWriter, r *http.Request) {
 			log.Warnf("[SUPERVISOR] %s: the position closed, %s %v", pair, closed.Side, closed.Quantity)
 		case errors.Is(err, exchange.ErrNothingToReduce):
 			result.Status = SupervisionFlat
-		case errors.Is(err, exchange.ErrMT5OutcomeUnknown):
+		case errors.Is(err, exchange.ErrOutcomeUnknown):
 			result.Status, result.Error = SupervisionUnknown, err.Error()
 			log.Errorf("[SUPERVISOR] %s: the close of the position, its outcome unknown: %v", pair, err)
 		default:

@@ -24,6 +24,7 @@ import (
 
 	"github.com/raykavin/xtrader/agentapi"
 	"github.com/raykavin/xtrader/agents/llm"
+	"github.com/raykavin/xtrader/exchange"
 	"github.com/raykavin/xtrader/model"
 	"github.com/raykavin/xtrader/tools/log"
 	"github.com/raykavin/xtrader/ui"
@@ -383,4 +384,21 @@ func (a *Agent) Close() error {
 		log.Warnf("%s: %v: sent by the next start", a.Config.Name, err)
 	}
 	return a.outbox.Close()
+}
+
+// RecordExnessPosition writes the record of a position of an Exness account
+// the agent owns to the outbox, for the controller to tell the agent's
+// positions apart (on disk before it returns, sent in the background). A
+// record that can't be written is logged: the journal of the venue keeps it,
+// and the next change of the position writes it again.
+func (a *Agent) RecordExnessPosition(p exchange.ExnessOwnership) {
+	if a == nil || a.outbox == nil {
+		return
+	}
+	record := agentapi.VenuePosition{Exchange: agentapi.ExchangeExness, AccountID: p.AccountID,
+		PositionID: p.PositionID, Pair: p.Pair, Side: p.Side, OrderID: p.OrderID, Key: p.Key, Opened: p.Opened,
+		Closed: p.Closed}
+	if err := a.outbox.Add(agentapi.KindVenuePosition, p.AccountID+":"+p.PositionID, record); err != nil {
+		log.Errorf("remote: the position %s of the Exness account %s: %v", p.PositionID, p.AccountID, err)
+	}
 }
