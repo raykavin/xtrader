@@ -42,7 +42,7 @@ deploy/docker/                      → vira /var/containers/xtrader no servidor
 
 - Linux **x86_64**: o Wine não roda de forma confiável em ARM.
 - Docker Engine com Compose v2 e BuildKit.
-- Disco: cerca de 2,5 GB para as imagens e 1,5 GB para o prefixo do Wine.
+- Disco: cerca de 4 GB para as imagens (a do `mt5` traz o Wine de 32 e 64 bits) e 2,5 GB para o prefixo do Wine.
 - Memória: 2 GB livres. O terminal no Wine usa CPU de forma contínua.
 - Internet: na primeira subida, o instalador da Exness baixa o terminal. Depois, o acesso é às cotações e às APIs (OpenAI, Telegram).
 
@@ -150,6 +150,28 @@ Sem esse passo, o agente llm roda sem o calendário. Ficam sem efeito as notíci
 | Disco do outbox cheio | O agente segue operando e acompanha as ordens em memória. Ele notifica a falha no painel e no Telegram e regrava as ordens quando houver espaço. Libere espaço em `services/controller/data` antes de reiniciar o agente, porque uma ordem ainda não gravada se perde no reinício. |
 | Registros sem chegar ao banco | O card do agente em **Configurações** mostra os registros do outbox ainda não gravados (quando o envio falha ou o mais antigo tem mais de 1 min) os recusados para sempre, separados no arquivo, e os retidos por falharem seguidamente, reenviados de tempos em tempos (veja "Registros" no README da raiz). O motivo está no log do controller (`the records`) ou no do agente (`set apart for good`, `held apart`). |
 | Outbox ilegível (o agente não inicia) | O log do agente diz o arquivo (`services/controller/data/outbox/<agente>-<id>.db`). Para iniciar mesmo assim, dê ao agente o parâmetro `outbox-quarantine` = `true` e reinicie: o arquivo vai para `<arquivo>.corrupt-<hora>`, guardado, e o agente começa com um outbox vazio (os registros dele não chegam ao banco). Tire o parâmetro depois. Faça o backup do arquivo antes. |
+
+### Wine do WineHQ e o prefixo de uma instalação anterior
+
+A imagem `mt5` usa o Wine estável do WineHQ (11.0, fixado em `WINE_VERSION` no Dockerfile), e não o 10.0 do Debian. A partir da build 6410, o terminal se atualiza sozinho e se recusa a abrir no 10.0: ele para na janela "A debugger has been found running in your system", que só aparece pelo VNC, e a bridge responde `IPC initialize failed`.
+
+Um prefixo criado pelo Wine do Debian (só 64 bits, sem `C:\windows\syswow64`) não abre no 11: o container reinicia em loop com o código 53 (`wine: could not load kernel32.dll`). Recrie o prefixo e copie o terminal, que é portátil (contas, configuração, histórico e a chave do servidor MCP ficam na pasta dele), e o Python da bridge:
+
+```bash
+cd /var/containers/xtrader
+docker compose stop mt5
+docker compose run --rm --no-deps --entrypoint bash mt5 -c '
+  mv /data/wine /data/wine-old
+  gosu trader bash -c "
+    Xvfb :98 -nolisten tcp >/dev/null 2>&1 & sleep 2; export DISPLAY=:98
+    WINEDLLOVERRIDES=\"mscoree,mshtml=\" wineboot --init && wineserver -w
+    cp -a \"/data/wine-old/drive_c/Program Files/MetaTrader 5 EXNESS\" \"/data/wine/drive_c/Program Files/\"
+    cp -a /data/wine-old/drive_c/Python312 /data/wine/drive_c/
+    wineserver -k"'
+docker compose up -d
+```
+
+Na primeira abertura, o terminal descarta as senhas que guardava (`Accounts deleted due security reason` no log dele); a bridge entra de novo pela sessão que o controller envia. Confira que o controller registrou `the terminal of http://mt5:18812 serves <login>` e então apague `services/mt5/data/wine-old`.
 
 ## Portas e segurança
 
