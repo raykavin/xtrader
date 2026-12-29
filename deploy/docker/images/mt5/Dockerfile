@@ -25,10 +25,23 @@ ARG MT5_INSTALLER_URL=https://download.mql5.com/cdn/web/exness.technologies.ltd/
 # the user of Wine: the prefix belongs to it
 ARG UID=1000
 ARG GID=1000
+# Wine from WineHQ, pinned, not the 10.0 of Debian: the terminal of build 6410
+# refuses to open under it ("A debugger has been found running in your
+# system"); its packages need the i386 architecture
+ARG WINE_BRANCH=stable
+ARG WINE_VERSION=11.0.0.0~trixie-1
 
 RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates gnupg \
+ && mkdir -pm755 /etc/apt/keyrings \
+ && curl -fsSL https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key \
+ && curl -fsSL -o /etc/apt/sources.list.d/winehq-trixie.sources \
+      https://dl.winehq.org/wine-builds/debian/dists/trixie/winehq-trixie.sources \
+ && dpkg --add-architecture i386 \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
-      wine wine64 xvfb x11vnc socat curl ca-certificates tini gosu unzip procps tzdata \
+      "winehq-${WINE_BRANCH}=${WINE_VERSION}" xvfb x11vnc socat tini gosu unzip procps tzdata \
+ && apt-get purge -y --auto-remove gnupg \
  && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid "$GID" trader \
