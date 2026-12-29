@@ -51,28 +51,29 @@ type PromptVersion struct {
 // Params are its other settings by the name of their flag, only the ones set.
 type Agent struct {
 	Model
-	Name            string            `json:"name"`
-	Kind            string            `json:"kind"`
-	Enabled         bool              `json:"enabled"`
-	Mode            string            `json:"mode"`
-	APIAddress      string            `gorm:"column:api_address" json:"api_address"`
-	Launched        bool              `json:"launched"`
-	Restart         bool              `json:"restart"`
-	TradePanel      bool              `json:"trade_panel"`
-	TelegramControl bool              `json:"telegram_control"`
-	Reanalysis      *AgentReanalysis  `gorm:"foreignKey:AgentID" json:"reanalysis,omitempty"`
-	Params          Params            `gorm:"type:jsonb" json:"params"`
-	Position        int               `json:"position"`
-	OrderIDNext     int64             `gorm:"column:order_id_next" json:"-"`
-	Account         *Account          `gorm:"foreignKey:AgentID" json:"account,omitempty"`
-	MT5Link         *AgentMT5Account  `gorm:"foreignKey:AgentID" json:"mt5_link,omitempty"` // the account of MT5 it trades, see MT5AccountOf
-	LLM             *LLMSettings      `gorm:"foreignKey:AgentID" json:"llm,omitempty"`
-	Supervision     *AgentSupervision `gorm:"foreignKey:AgentID" json:"supervision,omitempty"`  // see SupervisionOf
-	Protection      *AgentProtection  `gorm:"foreignKey:AgentID" json:"protection,omitempty"`   // see ProtectionOf
-	DailyLimit      *AgentDailyLimit  `gorm:"foreignKey:AgentID" json:"daily_limit,omitempty"`  // see DailyLimitOf
-	DailyStops      *DailyLimitStop   `gorm:"foreignKey:AgentID" json:"daily_stops,omitempty"`  // see DailyLimitOf
-	DailyMargin     *DailyLimitMargin `gorm:"foreignKey:AgentID" json:"daily_margin,omitempty"` // see DailyLimitOf
-	BotControl      *AgentBotControl  `gorm:"foreignKey:AgentID" json:"bot_control,omitempty"`  // see BotStopped
+	Name            string              `json:"name"`
+	Kind            string              `json:"kind"`
+	Enabled         bool                `json:"enabled"`
+	Mode            string              `json:"mode"`
+	APIAddress      string              `gorm:"column:api_address" json:"api_address"`
+	Launched        bool                `json:"launched"`
+	Restart         bool                `json:"restart"`
+	TradePanel      bool                `json:"trade_panel"`
+	TelegramControl bool                `json:"telegram_control"`
+	Reanalysis      *AgentReanalysis    `gorm:"foreignKey:AgentID" json:"reanalysis,omitempty"`
+	Params          Params              `gorm:"type:jsonb" json:"params"`
+	Position        int                 `json:"position"`
+	OrderIDNext     int64               `gorm:"column:order_id_next" json:"-"`
+	Account         *Account            `gorm:"foreignKey:AgentID" json:"account,omitempty"`
+	MT5Link         *AgentMT5Account    `gorm:"foreignKey:AgentID" json:"mt5_link,omitempty"`    // the account of MT5 it trades, see MT5AccountOf
+	ExnessLink      *AgentExnessAccount `gorm:"foreignKey:AgentID" json:"exness_link,omitempty"` // the account of Exness it trades, see Venue
+	LLM             *LLMSettings        `gorm:"foreignKey:AgentID" json:"llm,omitempty"`
+	Supervision     *AgentSupervision   `gorm:"foreignKey:AgentID" json:"supervision,omitempty"`  // see SupervisionOf
+	Protection      *AgentProtection    `gorm:"foreignKey:AgentID" json:"protection,omitempty"`   // see ProtectionOf
+	DailyLimit      *AgentDailyLimit    `gorm:"foreignKey:AgentID" json:"daily_limit,omitempty"`  // see DailyLimitOf
+	DailyStops      *DailyLimitStop     `gorm:"foreignKey:AgentID" json:"daily_stops,omitempty"`  // see DailyLimitOf
+	DailyMargin     *DailyLimitMargin   `gorm:"foreignKey:AgentID" json:"daily_margin,omitempty"` // see DailyLimitOf
+	BotControl      *AgentBotControl    `gorm:"foreignKey:AgentID" json:"bot_control,omitempty"`  // see BotStopped
 }
 
 // AgentReanalysis is the switch of the reanalysis of an LLM agent, "Permitir

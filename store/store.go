@@ -26,7 +26,7 @@ import (
 )
 
 // SchemaVersion is the version of sql/migrations the store needs.
-const SchemaVersion = 52
+const SchemaVersion = 56
 
 var (
 	// ErrNotFound is the error of a record that doesn't exist.

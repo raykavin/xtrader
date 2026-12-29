@@ -85,6 +85,9 @@ type AgentSecrets struct {
 type AgentSecretValues struct {
 	LLMAPIKey   string
 	BridgeToken string
+	// ExnessPrivateKey is the private key of its account of Exness, only for
+	// the agent signing with it.
+	ExnessPrivateKey string
 }
 
 // AgentUpdate is a change of an agent, of the fields set: its name and its
@@ -580,7 +583,7 @@ func oneLine(text string) bool {
 // order of the dashboard.
 func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
 	var agents []Agent
-	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").Order("position, name").
+	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("ExnessLink.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").Order("position, name").
 		Find(&agents).Error
 	return agents, err
 }
@@ -588,14 +591,14 @@ func (s *Store) Agents(ctx context.Context) ([]Agent, error) {
 // Agent returns the agent of id.
 func (s *Store) Agent(ctx context.Context, id int64) (Agent, error) {
 	var agent Agent
-	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").First(&agent, id).Error
+	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("ExnessLink.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").First(&agent, id).Error
 	return agent, notFound(err, fmt.Sprintf("o agente %d", id))
 }
 
 // AgentByName returns the agent of name.
 func (s *Store) AgentByName(ctx context.Context, name string) (Agent, error) {
 	var agent Agent
-	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").Where("name = ?", name).
+	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("ExnessLink.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").Where("name = ?", name).
 		First(&agent).Error
 	return agent, notFound(err, "o agente "+name)
 }
@@ -732,13 +735,27 @@ func (s *Store) checkBookFree(ctx context.Context, id int64, a Agent) error {
 		return err
 	}
 	var others []Agent
-	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("LLM").
+	err := s.conn(ctx).Preload("Account").Preload("MT5Link.Account").Preload("ExnessLink.Account").Preload("LLM").
 		Where("id <> ? AND enabled AND mode = ?", id, "live").Order("position, name").Find(&others).Error
 	if err != nil {
 		return err
 	}
+	if exness, ok := a.ExnessBook(); ok { // on Exness, its account and pairs
+		for _, other := range others {
+			if theirs, ok := other.ExnessBook(); ok && exness.Overlaps(theirs) {
+				return fmt.Errorf("%w: o agente %s, ligado no modo live, já opera %s na conta Exness %s: as posições "+
+					"da API não dizem de que agente são, então dois agentes no mesmo ativo da mesma conta não podem "+
+					"ser separados com segurança (numa conta netting elas se fundiriam): use outra conta, outro ativo, "+
+					"ou desligue um dos dois", ErrConflict, other.Name, strings.Join(exness.Pairs, ";"), exness.AccountID)
+			}
+		}
+		return nil
+	}
 	book := a.MT5Book()
 	for _, other := range others {
+		if other.Venue() != agentapi.ExchangeMT5 {
+			continue
+		}
 		if theirs := other.MT5Book(); book.Overlaps(theirs) {
 			return fmt.Errorf("%w: o agente %s, ligado no modo live, já opera %s com o magic number %d (comentário "+
 				"%q) na bridge %s: dê a ele ou ao agente %s um comentário ou um magic number próprio, ou desligue um "+
@@ -810,7 +827,7 @@ func (s *Store) UpdateAgent(ctx context.Context, id int64, update AgentUpdate) (
 // transaction of ctx, with all it has.
 func (s *Store) lockedAgent(ctx context.Context, id int64) (Agent, error) {
 	var agent Agent
-	err := s.conn(ctx).Clauses(lockForUpdate()).Preload("Account").Preload("MT5Link.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").
+	err := s.conn(ctx).Clauses(lockForUpdate()).Preload("Account").Preload("MT5Link.Account").Preload("ExnessLink.Account").Preload("LLM").Preload("Reanalysis").Preload("Supervision").Preload("Protection").Preload("DailyLimit").Preload("DailyStops").Preload("DailyMargin").Preload("BotControl").
 		First(&agent, id).Error
 	return agent, notFound(err, fmt.Sprintf("o agente %d", id))
 }
@@ -1034,12 +1051,55 @@ func (s *Store) AgentSecrets(ctx context.Context, id int64) (AgentSecretValues, 
 }
 
 // MT5AccountOf returns the account of MT5 the agent a trades, as read, nil
-// when it isn't linked to one (its own bridge then, see Account).
+// when it isn't linked to one (its own bridge then, see Account) or trades
+// Exness.
 func (a Agent) MT5AccountOf() *MT5Account {
-	if a.MT5Link == nil {
+	if a.MT5Link == nil || a.ExnessLink != nil {
 		return nil
 	}
 	return a.MT5Link.Account
+}
+
+// Venue returns the venue the agent a trades, derived from its account:
+// agentapi.ExchangeExness when linked to an account of Exness, else
+// agentapi.ExchangeMT5 (the agents of before, its bridge).
+func (a Agent) Venue() string {
+	if a.ExnessLink != nil {
+		return agentapi.ExchangeExness
+	}
+	return agentapi.ExchangeMT5
+}
+
+// ExnessAccountOf returns the account of Exness the agent a trades, as read,
+// nil when it trades MT5.
+func (a Agent) ExnessAccountOf() *ExnessAccount {
+	if a.ExnessLink == nil {
+		return nil
+	}
+	return a.ExnessLink.Account
+}
+
+// ExnessBook returns the book of the agent a on Exness, false when it trades
+// MT5: its account and its pairs, see agentapi.ExnessBook.
+func (a Agent) ExnessBook() (agentapi.ExnessBook, bool) {
+	account := a.ExnessAccountOf()
+	if account == nil {
+		return agentapi.ExnessBook{}, false
+	}
+	params := map[string]string{}
+	for k, v := range a.Params {
+		params[k] = v
+	}
+	if a.LLM != nil {
+		for k, v := range a.LLM.Params {
+			params[k] = v
+		}
+	}
+	pairs, ok := params["pair"]
+	if !ok {
+		pairs = agentapi.DefaultPair
+	}
+	return agentapi.ExnessBook{AccountID: account.AccountNumber, Pairs: agentapi.MT5Pairs(pairs)}, true
 }
 
 // SecretsOf returns the secrets of agent, as read, decrypted, eg: the ones it
@@ -1049,7 +1109,13 @@ func (s *Store) SecretsOf(agent Agent) (AgentSecretValues, error) {
 		values AgentSecretValues
 		err    error
 	)
+	if account := agent.ExnessAccountOf(); account != nil { // the private key of its account of Exness
+		if values.ExnessPrivateKey, err = s.ExnessPrivateKey(*account); err != nil {
+			return AgentSecretValues{}, err
+		}
+	}
 	switch account := agent.MT5AccountOf(); {
+	case agent.ExnessLink != nil: // no bridge
 	case account != nil: // the token of the bridge of its account of MT5
 		if values.BridgeToken, err = s.open(mt5TokenOf(account.ID), account.BridgeToken); err != nil {
 			return AgentSecretValues{}, err
