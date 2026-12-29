@@ -8,82 +8,38 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/raykavin/xtrader/agentapi"
 	"github.com/raykavin/xtrader/agents/internal/flaglist"
+	"github.com/raykavin/xtrader/agents/internal/venue"
 	"github.com/raykavin/xtrader/exchange"
 	"github.com/raykavin/xtrader/service"
 	"github.com/raykavin/xtrader/tools/log"
 )
 
-// venue is the exchange of the paper and live modes: MetaTrader 5.
-type venue struct {
-	leverage float64            // of the positions, 1 for none
-	lots     map[string]float64 // the fixed sizes of the positions, by pair, if any
-	mt5      mt5Venue
+// agentVenue is the exchange of the paper and live modes (see venue.Connect),
+// and the fixed sizes of the positions read from -lot.
+type agentVenue struct {
+	cfg    venue.Config
+	lots   map[string]float64 // the fixed sizes of the positions, by pair, if any
+	inLots bool               // -lot is in lots, converted into units once connected
 }
 
-// mt5Venue holds the options of MetaTrader 5 in the paper and live modes.
-type mt5Venue struct {
-	bridge  string        // address of tools/mt5bridge
-	token   string        // X-Bridge-Token of the bridge, if any
-	magic   int64         // magic number of the bot's orders and positions
-	comment string        // comment of the bot's orders
-	live    bool          // a real account is allowed
-	inLots  bool          // -lot is in MT5 lots, converted into units once connected
-	poll    time.Duration // interval of the polls of the account and of the candles, the default when 0
-}
-
-// connect connects to MT5, authenticated when trading on it: the paper mode
-// only needs its candles, so MT5 reads the market data only
-// (exchange.WithMT5DataOnly) and never touches the positions of a live agent
-// of the same magic number.
-func (v venue) connect(ctx context.Context, pairs []string, trading bool) (service.Exchange, error) {
-	options := []exchange.MT5Option{
-		exchange.WithMT5BaseURL(v.mt5.bridge),
-		exchange.WithMT5Symbols(pairs...),
-		exchange.WithMT5Magic(v.mt5.magic),
-		exchange.WithMT5Comment(v.mt5.comment),
-	}
-	if v.mt5.token != "" {
-		options = append(options, exchange.WithMT5Token(v.mt5.token))
-	}
-	if v.mt5.live {
-		options = append(options, exchange.WithMT5Real())
-	}
-	if v.mt5.poll > 0 {
-		options = append(options, exchange.WithMT5PollInterval(v.mt5.poll))
-	}
-	if !trading {
-		options = append(options, exchange.WithMT5DataOnly())
-	}
-	if v.leverage > 1 {
-		options = append(options, exchange.WithMT5Leverage())
-	}
-
-	mt5, err := exchange.NewMT5(ctx, options...)
-	if err != nil {
-		return nil, err
-	}
-	// a position worth more than its margin allows would be rejected
-	for _, pair := range pairs {
-		if account := mt5.Leverage(pair); v.leverage > account {
-			return nil, fmt.Errorf("mt5: the account trades %s at 1:%g at most, not 1:%g", pair, account,
-				v.leverage)
-		}
-	}
-	return mt5, nil
+// connect connects the venue, authenticated when trading on it: the paper
+// mode only needs its candles, reading the market data only, never touching
+// the positions of a live agent.
+func (v agentVenue) connect(ctx context.Context, pairs []string, trading bool) (service.Exchange, error) {
+	return venue.Connect(ctx, v.cfg, pairs, trading)
 }
 
 // backtestPairs registers the symbols of a backtest, which the adapter
 // registers when connecting, and converts the MT5 lots into units with the
 // contract sizes the package knows.
-func (v venue) backtestPairs(pairs []string, currency string, sizes []string) error {
+func (v agentVenue) backtestPairs(pairs []string, currency string, sizes []string) error {
 	for _, pair := range pairs {
 		exchange.RegisterMT5Pair(pair, "", currency)
 	}
-	if v.lots == nil || !v.mt5.inLots {
+	if v.lots == nil || !v.inLots {
 		return nil
 	}
 	if len(sizes) != 0 && len(sizes) != 1 && len(sizes) != len(pairs) {
@@ -115,14 +71,19 @@ func (v venue) backtestPairs(pairs []string, currency string, sizes []string) er
 // base asset, with the contract sizes of the account, then checks them against
 // the markets of exch. The strategy shares the map of the sizes, so it must run
 // before the bot starts.
-func (v venue) checkSizes(exch service.Exchange) error {
-	if mt5, ok := exch.(*exchange.MT5); ok && v.lots != nil && v.mt5.inLots {
+func (v agentVenue) checkSizes(exch service.Exchange) error {
+	if v.lots != nil && v.inLots {
 		contracts := make(map[string]float64, len(v.lots))
+		known := false
 		for pair := range v.lots {
-			contracts[pair] = mt5.ContractSize(pair)
+			if size, ok := venue.ContractSize(exch, pair); ok {
+				contracts[pair], known = size, true
+			}
 		}
-		if err := lotsToUnits(v.lots, contracts); err != nil {
-			return err
+		if known {
+			if err := lotsToUnits(v.lots, contracts); err != nil {
+				return err
+			}
 		}
 	}
 

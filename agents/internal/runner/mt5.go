@@ -5,58 +5,16 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/raykavin/xtrader/agentapi"
+	"github.com/raykavin/xtrader/agents/internal/venue"
 	"github.com/raykavin/xtrader/exchange"
 )
-
-// exchanges are the names of -exchange: MetaTrader 5 only.
-var exchanges = []string{"mt5"}
 
 // mt5TokenEnv is the environment variable of the token of the bridge, read
 // when -mt5-token is not set.
 const mt5TokenEnv = "MT5_BRIDGE_TOKEN"
-
-// mt5Venue holds the options of MetaTrader 5 in the paper and live modes.
-type mt5Venue struct {
-	bridge  string        // address of tools/mt5bridge
-	token   string        // X-Bridge-Token of the bridge, if any
-	magic   int64         // magic number of the bot's orders and positions
-	comment string        // comment of the bot's orders
-	live    bool          // a real account is allowed
-	inLots  bool          // -lot is in MT5 lots, converted into units once connected
-	poll    time.Duration // interval of the polls of the account and of the candles, the default when 0
-}
-
-// options returns the options of the MT5 adapter but the leverage. Without
-// trading (the paper mode) the adapter reads the market data only
-// (exchange.WithMT5DataOnly): it never nets nor closes the positions of a live
-// agent trading the account with the same magic number, and refuses the order
-// methods.
-func (v mt5Venue) options(pairs []string, trading bool) []exchange.MT5Option {
-	options := []exchange.MT5Option{
-		exchange.WithMT5BaseURL(v.bridge),
-		exchange.WithMT5Symbols(pairs...),
-		exchange.WithMT5Magic(v.magic),
-		exchange.WithMT5Comment(v.comment),
-	}
-	if v.token != "" {
-		options = append(options, exchange.WithMT5Token(v.token))
-	}
-	if v.live {
-		options = append(options, exchange.WithMT5Real())
-	}
-	if v.poll > 0 {
-		options = append(options, exchange.WithMT5PollInterval(v.poll))
-	}
-	if !trading {
-		options = append(options, exchange.WithMT5DataOnly())
-	}
-	return options
-}
 
 // mt5Token returns the token of the bridge: the one of -mt5-token, or else the
 // one of MT5_BRIDGE_TOKEN.
@@ -99,8 +57,8 @@ func parseMT5Size(value string) (inLots bool, err error) {
 // checkVenue checks the flags of the exchange against the mode: the contract
 // sizes of MT5 in backtests only, the leverage of its margin live only.
 func checkVenue(exchangeName, mode string, set map[string]bool, leverage float64, backtestConfig bool) error {
-	if !slices.Contains(exchanges, exchangeName) {
-		return fmt.Errorf("invalid exchange %q: %s", exchangeName, strings.Join(exchanges, ", "))
+	if err := venue.Check(exchangeName); err != nil {
+		return err
 	}
 	switch {
 	case set["mt5-contract-size"] && mode != "backtest":

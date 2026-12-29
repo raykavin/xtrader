@@ -214,3 +214,50 @@ func bridgeKey(raw string) string {
 	}
 	return net.JoinHostPort(host, port)
 }
+
+// ExnessBook is what an agent trades on the Exness Trader API: its account
+// and its pairs. The positions of the account carry nothing telling the
+// agents apart, so two agents of overlapping books (see Overlaps) can't be
+// told apart on a pair: refused, as on a netting account their positions
+// would merge.
+type ExnessBook struct {
+	AccountID string
+	Pairs     []string
+}
+
+// ExnessBook returns the book of the agent of c on Exness, false when it
+// trades MT5.
+func (c Config) ExnessBook() (ExnessBook, bool) {
+	if c.Account.Venue() != ExchangeExness || c.Account.Exness == nil {
+		return ExnessBook{}, false
+	}
+	params := maps.Clone(c.Params)
+	if params == nil {
+		params = map[string]string{}
+	}
+	if c.LLM != nil {
+		maps.Copy(params, c.LLM.Params)
+	}
+	pairs, ok := params["pair"]
+	if !ok {
+		pairs = DefaultPair
+	}
+	return ExnessBook{AccountID: c.Account.Exness.AccountID, Pairs: MT5Pairs(pairs)}, true
+}
+
+// Overlaps reports whether the books b and o share an account and a pair,
+// case aside, or no pair known.
+func (b ExnessBook) Overlaps(o ExnessBook) bool {
+	if b.AccountID != o.AccountID {
+		return false
+	}
+	if len(b.Pairs) == 0 || len(o.Pairs) == 0 {
+		return true
+	}
+	for _, pair := range b.Pairs {
+		if slices.ContainsFunc(o.Pairs, func(other string) bool { return strings.EqualFold(pair, other) }) {
+			return true
+		}
+	}
+	return false
+}

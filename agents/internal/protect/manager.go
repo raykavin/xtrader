@@ -292,12 +292,13 @@ func (m *Manager) bootstrap(pair string) {
 	}
 }
 
-// refOf returns the reference of position, stable across restarts on MT5:
-// mt5:<identifier of the position> (the ticket of its entry); on the paper
-// wallet, <prefix>:<entry>.
+// refOf returns the reference of position, stable across restarts at a
+// broker: mt5:<identifier of the position> (the ticket of its entry), or
+// exness:<the ExchangeID of its entry>; on the paper wallet,
+// <prefix>:<entry>.
 func (m *Manager) refOf(position order.Position) string {
-	if m.refPrefix == "mt5" {
-		return fmt.Sprintf("mt5:%d", position.Entry.ExchangeID)
+	if m.refPrefix == "mt5" || m.refPrefix == "exness" {
+		return fmt.Sprintf("%s:%d", m.refPrefix, position.Entry.ExchangeID)
 	}
 	return fmt.Sprintf("%s:%d", m.refPrefix, position.Entry.ID)
 }
@@ -613,7 +614,7 @@ func (m *Manager) apply(p plan) ui.ProtectionMove {
 	case errors.As(err, &tighter):
 		move.Status, move.Confirmed = ui.MoveConfirmed, tighter.Current
 		move.Detail = "o stop já estava mais protetor"
-	case errors.Is(err, exchange.ErrMT5OutcomeUnknown) || isProtectionError(err):
+	case errors.Is(err, exchange.ErrOutcomeUnknown) || isProtectionError(err):
 		move.Status, move.Detail = ui.MoveUnknown, err.Error()
 		log.Warnf("[PROTECTION] %s | %s | the answer to the stop loss at %g lost: read again: %v", p.pair,
 			p.feature, p.level, err)

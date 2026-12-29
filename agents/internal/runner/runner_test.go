@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -320,34 +319,12 @@ func TestDescribeSize(t *testing.T) {
 	require.True(t, strings.HasSuffix(describeSize("UNKNOWNm", 3, 10), "= 3 units"), "an unregistered pair")
 }
 
-// The paper mode reads the market data of MT5 only: it must never net nor close
-// the positions of a live agent trading the account with the same magic number.
-func TestMT5VenueOptions(t *testing.T) {
-	v := mt5Venue{bridge: "http://127.0.0.1:18899", token: "s3cret", magic: 1001, comment: "nb:matrend",
-		poll: 2 * time.Second}
-	apply := func(options []exchange.MT5Option) *exchange.MT5 {
-		m := &exchange.MT5{}
-		for _, option := range options {
-			option(m)
-		}
-		return m
-	}
-
-	paper := apply(v.options([]string{"XAUUSDm"}, false))
-	require.True(t, paper.DataOnly(), "the paper mode reads the market data only")
-	require.Equal(t, int64(1001), paper.Magic())
-	require.Equal(t, "nb:matrend", paper.Comment())
-
-	live := apply(v.options([]string{"XAUUSDm"}, true))
-	require.False(t, live.DataOnly(), "the live mode trades")
-	require.Equal(t, int64(1001), live.Magic())
-}
-
-// Only the MT5 terminal reports the account: the other exchanges keep the
-// profits of the core, in the quote.
+// Only the brokers report the account (the MT5 terminal, the Exness API): the
+// paper wallet keeps the profits of the core, in the quote.
 func TestAccountOptions(t *testing.T) {
 	require.Nil(t, accountOptions(&exchange.PaperWallet{}))
 	require.Len(t, accountOptions(&exchange.MT5{}), 2)
+	require.Len(t, accountOptions(&exchange.Exness{}), 2)
 }
 
 func TestSizesOf_DecimalCommaRefused(t *testing.T) {
